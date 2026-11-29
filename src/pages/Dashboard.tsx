@@ -15,6 +15,7 @@ import {
   Building, 
   User, 
   CheckCircle2, 
+  XCircle,
   ChevronRight,
   TrendingUp,
   Sparkles
@@ -40,11 +41,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
   // Metrics
   const totalQuotations = quotations.length;
   const draftQuotations = quotations.filter((q) => q.status === 'draft').length;
-  const generatedQuotations = quotations.filter(
-    (q) => q.status === 'generated' || q.status === 'sent' || q.status === 'accepted'
-  ).length;
-  const acceptedQuotations = quotations.filter((q) => q.status === 'accepted').length;
-  const totalQuotationValue = quotations.reduce((acc, q) => acc + q.summary.grandTotal, 0);
+  const acceptedQuotations = quotations.filter((q) => q.status === 'accepted');
+  const rejectedQuotations = quotations.filter((q) => q.status === 'rejected');
+
+  const acceptedCount = acceptedQuotations.length;
+  const acceptedValue = acceptedQuotations.reduce((acc, q) => acc + q.summary.grandTotal, 0);
+
+  const rejectedCount = rejectedQuotations.length;
+  const rejectedValue = rejectedQuotations.reduce((acc, q) => acc + q.summary.grandTotal, 0);
 
   // Recent 4 Quotations
   const recentQuotations = [...quotations]
@@ -80,20 +84,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
       iconBg: 'bg-amber-50',
     },
     {
-      label: 'Generated Proposals',
-      value: generatedQuotations,
-      subtext: `${acceptedQuotations} approved & signed`,
-      icon: FileCheck2,
-      iconColor: 'text-emerald-800',
+      label: 'Accepted Proposals',
+      value: acceptedCount,
+      subtext: acceptedCount > 0 ? `${formatINR(acceptedValue)} closed value` : 'Approved & signed by client',
+      icon: CheckCircle2,
+      iconColor: 'text-emerald-700',
       iconBg: 'bg-emerald-50',
     },
     {
-      label: 'Total Quotation Value',
-      value: formatINR(totalQuotationValue),
-      subtext: 'Combined pipeline',
-      icon: IndianRupee,
-      iconColor: 'text-amber-900',
-      iconBg: 'bg-accent-goldMuted',
+      label: 'Rejected Proposals',
+      value: rejectedCount,
+      subtext: rejectedCount > 0 ? `${formatINR(rejectedValue)} declined value` : 'Declined or cancelled',
+      icon: XCircle,
+      iconColor: 'text-rose-700',
+      iconBg: 'bg-rose-50',
     },
   ];
 
