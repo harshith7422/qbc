@@ -121,7 +121,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           className="flex items-center gap-2 px-5 py-3 rounded-xl bg-accent-gold hover:bg-accent-goldLight text-brand-950 text-xs font-bold shadow-md transition self-start sm:self-auto shrink-0"
         >
           <PlusCircle className="w-4 h-4" />
-          <span>+ Create New Quotation</span>
+          <span>Create New Quotation</span>
         </button>
       </div>
 
@@ -225,7 +225,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onClick={onNavigateCreate}
               className="font-semibold text-brand-900 hover:underline"
             >
-              + Create another
+              Create another
             </button>
           </div>
         </div>

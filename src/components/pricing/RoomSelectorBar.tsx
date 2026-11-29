@@ -129,7 +129,7 @@ export const RoomSelectorBar: React.FC<RoomSelectorBarProps> = ({
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-brand-800 text-brand-900 hover:bg-brand-50 text-xs font-semibold transition shadow-sm"
           >
             <Plus className="w-4 h-4 text-accent-gold" />
-            <span>+ Add New Room</span>
+            <span>Add New Room</span>
           </button>
         </div>
       </div>

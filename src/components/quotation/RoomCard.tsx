@@ -163,7 +163,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold shadow-sm transition"
           >
             <Plus className="w-3.5 h-3.5 text-accent-gold" />
-            <span>+ Add Material</span>
+            <span>Add Material</span>
           </button>
 
           <button
@@ -210,7 +210,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                     onClick={() => setIsAddItemOpen(true)}
                     className="mt-2 text-xs text-brand-900 font-semibold underline underline-offset-4"
                   >
-                    + Add materials from catalog
+                    Add materials from catalog
                   </button>
                 </td>
               </tr>

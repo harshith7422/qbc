@@ -141,7 +141,7 @@ export const PricingTable: React.FC<PricingTableProps> = ({
           className="flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold shadow-sm transition self-start sm:self-auto"
         >
           <Plus className="w-4 h-4 text-accent-gold" />
-          <span>+ Add Category / Finish</span>
+          <span>Add Category / Finish</span>
         </button>
       </div>
 
@@ -166,7 +166,7 @@ export const PricingTable: React.FC<PricingTableProps> = ({
                     onClick={onOpenAddModal}
                     className="mt-3 text-xs text-brand-900 font-semibold underline underline-offset-4"
                   >
-                    + Add the first category / finish
+                    Add the first category / finish
                   </button>
                 </td>
               </tr>

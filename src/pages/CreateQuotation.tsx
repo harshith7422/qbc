@@ -277,7 +277,7 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition"
             >
               <Plus className="w-3.5 h-3.5 text-accent-gold" />
-              <span>+ Add Room</span>
+              <span>Add Room</span>
             </button>
           </div>
         </div>
