@@ -1,6 +1,7 @@
 import { Quotation, QuotationStatus } from '../types/quotation';
 import { INITIAL_QUOTATIONS } from '../data/mockQuotations';
 import { storageService } from './storageService';
+import { supabaseService } from './supabaseService';
 import { generateId, generateQuotationReference } from '../utils/calculations';
 
 export const quotationService = {
@@ -29,6 +30,8 @@ export const quotationService = {
     }
 
     storageService.set('QUOTATIONS', list);
+    // Background cloud sync to Supabase
+    supabaseService.upsertQuotation(updatedQuotation).catch(() => {});
     return updatedQuotation;
   },
 
@@ -40,6 +43,8 @@ export const quotationService = {
     target.status = status;
     target.updatedAt = new Date().toISOString();
     storageService.set('QUOTATIONS', list);
+    // Background cloud sync to Supabase
+    supabaseService.upsertQuotation(target).catch(() => {});
     return target;
   },
 
@@ -66,6 +71,8 @@ export const quotationService = {
 
     list.unshift(duplicated);
     storageService.set('QUOTATIONS', list);
+    // Background cloud sync to Supabase
+    supabaseService.upsertQuotation(duplicated).catch(() => {});
     return duplicated;
   },
 
@@ -73,6 +80,8 @@ export const quotationService = {
     const list = this.getQuotations();
     const filtered = list.filter(q => q.id !== id);
     storageService.set('QUOTATIONS', filtered);
+    // Background cloud sync to Supabase
+    supabaseService.deleteQuotation(id).catch(() => {});
     return filtered.length !== list.length;
   },
 

@@ -16,6 +16,8 @@ export default defineConfig({
           'vendor-icons': ['lucide-react'],
           // PDF/canvas libraries (heavy, only needed on preview)
           'vendor-pdf': ['jspdf', 'html2canvas'],
+          // Supabase client SDK
+          'vendor-supabase': ['@supabase/supabase-js'],
         },
       },
     },

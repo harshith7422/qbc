@@ -1,6 +1,7 @@
 import { CompanySettings } from '../types/settings';
 import { DEFAULT_SETTINGS } from '../data/defaultSettings';
 import { storageService } from './storageService';
+import { supabaseService } from './supabaseService';
 
 export const settingsService = {
   getSettings(): CompanySettings {
@@ -23,6 +24,8 @@ export const settingsService = {
 
   saveSettings(settings: CompanySettings): void {
     storageService.set('SETTINGS', settings);
+    // Background cloud sync to Supabase
+    supabaseService.saveSettings(settings).catch(() => {});
   },
 
   resetToDefault(): CompanySettings {

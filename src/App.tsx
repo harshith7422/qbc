@@ -21,6 +21,7 @@ import { pricingService } from './services/pricingService';
 import { quotationService } from './services/quotationService';
 import { settingsService } from './services/settingsService';
 import { storageService } from './services/storageService';
+import { supabaseService } from './services/supabaseService';
 
 import { MasterPricingCatalog } from './types/pricing';
 import { Quotation, QuotationStatus } from './types/quotation';
@@ -38,6 +39,43 @@ export const App: React.FC = () => {
   // Active Context States
   const [activeQuotation, setActiveQuotation] = useState<Quotation | null>(null);
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
+
+  // Background Cloud Sync with Supabase on mount
+  useEffect(() => {
+    let isMounted = true;
+    const syncFromCloud = async () => {
+      try {
+        const [cloudQuotations, cloudCatalog, cloudSettings] = await Promise.all([
+          supabaseService.fetchQuotations(),
+          supabaseService.fetchPricingCatalog(),
+          supabaseService.fetchSettings(),
+        ]);
+
+        if (!isMounted) return;
+
+        if (cloudQuotations && cloudQuotations.length > 0) {
+          setQuotations(cloudQuotations);
+          storageService.set('QUOTATIONS', cloudQuotations);
+        }
+        if (cloudCatalog && cloudCatalog.rooms && cloudCatalog.rooms.length > 0) {
+          setCatalog(cloudCatalog);
+          storageService.set('PRICING', cloudCatalog);
+        }
+        if (cloudSettings) {
+          setSettings(cloudSettings);
+          storageService.set('SETTINGS', cloudSettings);
+        }
+      } catch (err) {
+        console.warn('Initial Supabase sync check:', err);
+      }
+    };
+
+    syncFromCloud();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Sync catalog updates
   const handleUpdateCatalog = (newCatalog: MasterPricingCatalog) => {

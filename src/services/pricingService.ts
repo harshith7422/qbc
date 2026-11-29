@@ -1,6 +1,7 @@
 import { MasterPricingCatalog, PricingType } from '../types/pricing';
 import { INITIAL_PRICING_CATALOG } from '../data/mockPricing';
 import { storageService } from './storageService';
+import { supabaseService } from './supabaseService';
 import { generateId } from '../utils/calculations';
 
 export const pricingService = {
@@ -14,6 +15,8 @@ export const pricingService = {
       lastUpdated: new Date().toISOString(),
     };
     storageService.set('PRICING', updated);
+    // Background cloud sync to Supabase
+    supabaseService.savePricingCatalog(updated).catch(() => {});
   },
 
   updateGlobalBaseRate(rate: number): MasterPricingCatalog {

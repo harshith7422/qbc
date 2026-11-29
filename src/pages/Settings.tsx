@@ -16,9 +16,15 @@ import {
   Plus, 
   Receipt,
   ClipboardList,
-  CreditCard
+  CreditCard,
+  Database,
+  Cloud,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { storageService } from '../services/storageService';
+import { supabaseService } from '../services/supabaseService';
 
 interface SettingsProps {
   settings: CompanySettings;
@@ -42,6 +48,47 @@ export const Settings: React.FC<SettingsProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [newTerm, setNewTerm] = useState('');
   const [sectionInputs, setSectionInputs] = useState<Record<number, string>>({});
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [cloudMessage, setCloudMessage] = useState<string | null>(null);
+
+  const handleTestCloudConnection = async () => {
+    setCloudMessage('Testing Supabase connection...');
+    const res = await supabaseService.testConnection();
+    setCloudMessage(res.message);
+  };
+
+  const handleSyncToCloud = async () => {
+    setIsSyncing(true);
+    setCloudMessage('Pushing local data to Supabase...');
+    try {
+      const quotations = storageService.get<any[]>('QUOTATIONS', []);
+      const catalog = storageService.get<any>('PRICING', null);
+      const currentSettings = formData;
+
+      let quoteSuccess = true;
+      for (const q of quotations) {
+        const ok = await supabaseService.upsertQuotation(q);
+        if (!ok) quoteSuccess = false;
+      }
+
+      let catalogSuccess = true;
+      if (catalog) {
+        catalogSuccess = await supabaseService.savePricingCatalog(catalog);
+      }
+
+      const settingsSuccess = await supabaseService.saveSettings(currentSettings);
+
+      if (quoteSuccess && catalogSuccess && settingsSuccess) {
+        setCloudMessage('✅ All quotations, pricing catalog & settings synced to Supabase!');
+      } else {
+        setCloudMessage('Notice: Cloud push attempted. If tables are not created yet, run supabase_setup.sql in your Supabase SQL Editor.');
+      }
+    } catch (e: any) {
+      setCloudMessage('Sync notice: ' + (e?.message || 'Check database tables'));
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   const handleChange = (field: keyof CompanySettings, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -650,7 +697,67 @@ export const Settings: React.FC<SettingsProps> = ({
           <span>Add New Section</span>
         </button>
 
-        {/* Data Persistence &amp; Backup Card */}
+        {/* Supabase Cloud Database Sync Card */}
+        <div className="bg-white rounded-2xl border border-stone-border/80 p-5 shadow-card space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-stone-border/70 flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-emerald-600" />
+              <h3 className="text-sm font-bold font-serif text-brand-950">
+                Supabase Cloud Database
+              </h3>
+            </div>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Project Connected</span>
+            </div>
+          </div>
+
+          <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-slate-600">
+              <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Project ID:</span>
+              <span className="font-mono font-bold text-brand-950">xaeicuiqztezqnylkist</span>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-slate-600">
+              <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Endpoint URL:</span>
+              <span className="font-mono text-slate-700 text-[11px]">https://xaeicuiqztezqnylkist.supabase.co</span>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-slate-600">
+              <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Auth Status:</span>
+              <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Client Publishable Key Configured
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={handleSyncToCloud}
+              disabled={isSyncing}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition disabled:opacity-50"
+            >
+              <Cloud className="w-3.5 h-3.5 text-accent-gold" />
+              <span>{isSyncing ? 'Syncing...' : 'Push Local Data to Cloud'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTestCloudConnection}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-stone-border bg-stone-50 hover:bg-stone-100 text-slate-700 text-xs font-semibold transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+              <span>Test Database Connection</span>
+            </button>
+
+            {cloudMessage && (
+              <span className="text-xs font-medium text-slate-700 bg-stone-100 px-3 py-1.5 rounded-lg border border-stone-200">
+                {cloudMessage}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Data Persistence & Backup Card */}
         <div className="bg-white rounded-2xl border border-stone-border/80 p-5 shadow-card space-y-4">
           <div className="flex items-center gap-2 pb-3 border-b border-stone-border/70">
             <Download className="w-4 h-4 text-accent-gold" />
