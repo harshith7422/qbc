@@ -2,9 +2,12 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Quotation, QuotationLineItem, QuotationRoom, QuotationStatus } from '../types/quotation';
 import { CategoryItem, MasterPricingCatalog, RoomCatalog, SubCategoryItem } from '../types/pricing';
 import { CompanySettings } from '../types/settings';
-import { Database } from '../types/database';
+import { Database, Json, UserRole } from '../types/database';
 
-export type CustomerSafeQuotation = Database['public']['Views']['customer_quotations_view']['Row'];
+export type AdminUserQuotationStat =
+  Database['public']['Views']['admin_user_quotation_stats']['Row'];
+export type StaffProfileRow =
+  Database['public']['Tables']['profiles']['Row'];
 
 export interface SupabaseSyncStatus {
   connected: boolean;
@@ -31,7 +34,6 @@ function createUuid(): string {
 
 function deterministicUuid(seed: string): string {
   if (isUuid(seed)) return seed;
-  // Deterministic FNV-1a derived UUID-like string for legacy local IDs so repeated syncs stay idempotent
   let h1 = 0x811c9dc5;
   let h2 = 0x811c9dc5;
   let h3 = 0x811c9dc5;
@@ -51,64 +53,42 @@ function deterministicUuid(seed: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-async function resolveCustomerAndUser(quotation: Quotation): Promise<{
-  customerId: string | null;
-  userId: string | null;
-}> {
-  if (!supabase) return { customerId: null, userId: null };
+async function resolveCustomerId(quotation: Quotation): Promise<string | null> {
+  if (!supabase) return null;
 
-  let linkedUserId: string | null = null;
-  const email = quotation.customer.email?.trim();
-
-  if (email) {
-    const { data: profileRow } = await supabase
-      .from('profiles')
-      .select('id')
-      .ilike('email', email)
-      .maybeSingle();
-    if (profileRow) linkedUserId = profileRow.id;
-  }
-
-  // Look up existing customer by contact + name, or by email
-  let existingCustomerId: string | null = null;
-  const { data: byContact } = await supabase
+  const email = quotation.customer.email?.trim() || null;
+  const { data: existing } = await supabase
     .from('customers')
-    .select('id, user_id')
+    .select('id')
     .eq('contact_number', quotation.customer.contactNumber)
     .ilike('customer_name', quotation.customer.customerName)
     .limit(1)
     .maybeSingle();
 
-  if (byContact) {
-    existingCustomerId = byContact.id;
-    linkedUserId = linkedUserId || byContact.user_id;
-  }
-
-  const customerPayload = {
+  const payload = {
     customer_name: quotation.customer.customerName,
     contact_number: quotation.customer.contactNumber,
-    email: email || null,
+    email,
     default_project_location: quotation.customer.projectLocation || null,
-    user_id: linkedUserId,
   };
 
-  if (existingCustomerId) {
-    await supabase.from('customers').update(customerPayload).eq('id', existingCustomerId);
-    return { customerId: existingCustomerId, userId: linkedUserId };
+  if (existing) {
+    await supabase.from('customers').update(payload).eq('id', existing.id);
+    return existing.id;
   }
 
   const { data: created, error } = await supabase
     .from('customers')
-    .insert(customerPayload)
+    .insert(payload)
     .select('id')
     .single();
 
   if (error || !created) {
     console.warn('Supabase customer upsert warning:', error?.message);
-    return { customerId: null, userId: linkedUserId };
+    return null;
   }
 
-  return { customerId: created.id, userId: linkedUserId };
+  return created.id;
 }
 
 export const supabaseService = {
@@ -128,7 +108,7 @@ export const supabaseService = {
           return {
             connected: true,
             tablesReady: false,
-            message: 'Connected to Supabase, but normalized migrations (001–007) need to be run in SQL Editor.',
+            message: 'Connected to Supabase, but migrations (001–009) need to be run in SQL Editor.',
           };
         }
         return {
@@ -151,35 +131,277 @@ export const supabaseService = {
     }
   },
 
-  /* ================= User Portal (Customer-Safe Views) ================= */
+  /* ================= Staff User Role: Views & RPCs ================= */
 
-  async fetchCustomerSafeQuotations(): Promise<CustomerSafeQuotation[]> {
-    if (!supabase) return [];
-    const { data, error } = await supabase
-      .from('customer_quotations_view')
-      .select('*')
-      .order('created_at', { ascending: false });
+  async fetchUserCatalog(): Promise<MasterPricingCatalog | null> {
+    if (!supabase) return null;
+    try {
+      const { data, error } = await supabase
+        .from('user_catalog_view')
+        .select('*')
+        .order('room_sort_order')
+        .order('category_sort_order')
+        .order('sub_sort_order');
+
+      if (error || !data || data.length === 0) {
+        if (error) console.warn('Unable to fetch user catalog view:', error.message);
+        return null;
+      }
+
+      const roomMap = new Map<string, RoomCatalog>();
+      const catMap = new Map<string, CategoryItem>();
+
+      data.forEach((row) => {
+        let room = roomMap.get(row.room_id);
+        if (!room) {
+          room = {
+            id: row.room_id,
+            name: row.room_name,
+            isCustom: row.is_custom,
+            categories: [],
+          };
+          roomMap.set(row.room_id, room);
+        }
+
+        let cat = catMap.get(row.category_id);
+        if (!cat) {
+          cat = {
+            id: row.category_id,
+            name: row.category_name,
+            subCategories: [],
+          };
+          catMap.set(row.category_id, cat);
+          room.categories.push(cat);
+        }
+
+        cat.subCategories.push({
+          id: row.sub_category_id,
+          name: row.sub_category_name,
+          pricingType: row.pricing_type,
+          rate: Number(row.selling_rate) || 0,
+          description: row.description || undefined,
+        });
+      });
+
+      return {
+        globalBaseRate: 0, // Hidden from staff users
+        rooms: Array.from(roomMap.values()),
+        lastUpdated: new Date().toISOString(),
+      };
+    } catch (e) {
+      console.warn('Supabase fetchUserCatalog error:', e);
+      return null;
+    }
+  },
+
+  async fetchUserQuotations(): Promise<Quotation[] | null> {
+    if (!supabase) return null;
+    try {
+      const [qRes, rRes, iRes] = await Promise.all([
+        supabase.from('user_quotations_view').select('*').order('updated_at', { ascending: false }),
+        supabase.from('user_quotation_rooms_view').select('*').order('sort_order'),
+        supabase.from('user_quotation_line_items_view').select('*').order('sort_order'),
+      ]);
+
+      if (qRes.error || !qRes.data) {
+        if (qRes.error) console.warn('Unable to fetch user quotations view:', qRes.error.message);
+        return null;
+      }
+
+      const itemsByRoom = new Map<string, QuotationLineItem[]>();
+      (iRes.data || []).forEach((it) => {
+        const list = itemsByRoom.get(it.quotation_room_id) || [];
+        list.push({
+          id: it.id,
+          categoryId: it.catalog_category_id || '',
+          categoryName: it.category_name,
+          subCategoryId: it.catalog_sub_category_id || '',
+          subCategoryName: it.sub_category_name,
+          pricingType: it.pricing_type,
+          ratePerSqFt: 0, // Internal unit cost excluded by DB view
+          sellingRatePerSqFt: Number(it.selling_rate_per_sqft) || 0,
+          height: it.height !== null ? Number(it.height) : undefined,
+          width: it.width !== null ? Number(it.width) : undefined,
+          area: Number(it.area) || 0,
+          basePrice: 0, // Internal base price excluded by DB view
+          finalPrice: Number(it.final_price) || 0,
+          notes: it.notes || undefined,
+          description: it.description || undefined,
+        });
+        itemsByRoom.set(it.quotation_room_id, list);
+      });
+
+      const roomsByQuotation = new Map<string, QuotationRoom[]>();
+      (rRes.data || []).forEach((r) => {
+        const list = roomsByQuotation.get(r.quotation_id) || [];
+        list.push({
+          id: r.id,
+          roomId: r.catalog_room_id || '',
+          roomName: r.room_name,
+          roomArea: r.room_area !== null ? Number(r.room_area) : undefined,
+          items: itemsByRoom.get(r.id) || [],
+        });
+        roomsByQuotation.set(r.quotation_id, list);
+      });
+
+      return qRes.data.map((row): Quotation => ({
+        id: row.id,
+        referenceNumber: row.reference_number,
+        customer: {
+          customerName: row.customer_name,
+          contactNumber: row.contact_number,
+          email: row.customer_email || '',
+          projectName: row.project_name,
+          projectLocation: row.project_location,
+          quotationDate: row.quotation_date,
+          referenceNumber: row.reference_number,
+        },
+        rooms: roomsByQuotation.get(row.id) || [],
+        summary: {
+          totalRooms: Number(row.total_rooms) || 0,
+          totalItems: Number(row.total_items) || 0,
+          totalBasePrice: 0, // Internal base price excluded by DB view
+          totalFinalPrice: Number(row.total_final_price) || 0,
+          discountPercent: Number(row.discount_percent) || 0,
+          discountAmount: Number(row.discount_amount) || 0,
+          taxPercent: Number(row.tax_percent) || 0,
+          taxAmount: Number(row.tax_amount) || 0,
+          grandTotal: Number(row.grand_total) || 0,
+        },
+        status: row.status,
+        notes: row.notes || undefined,
+        termsAndConditions: row.terms_and_conditions || undefined,
+        validityDays: Number(row.validity_days) || 15,
+        createdBy: row.created_by || undefined,
+        createdByName: row.created_by_name || undefined,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
+    } catch (e) {
+      console.warn('Supabase fetchUserQuotations error:', e);
+      return null;
+    }
+  },
+
+  async saveUserQuotation(quotation: Quotation): Promise<{ data: Quotation | null; error?: string }> {
+    if (!supabase) return { data: null, error: 'Supabase not configured' };
+
+    const payload = {
+      id: isUuid(quotation.id) ? quotation.id : null,
+      legacyId: isUuid(quotation.id) ? null : quotation.id,
+      referenceNumber: quotation.referenceNumber,
+      customerName: quotation.customer.customerName,
+      contactNumber: quotation.customer.contactNumber,
+      email: quotation.customer.email || null,
+      projectName: quotation.customer.projectName,
+      projectLocation: quotation.customer.projectLocation,
+      quotationDate: quotation.customer.quotationDate,
+      validityDays: quotation.validityDays || 15,
+      notes: quotation.notes || null,
+      discountPercent: quotation.summary.discountPercent || 0,
+      applyGst: (quotation.summary.taxPercent || 0) > 0,
+      rooms: quotation.rooms.map((r) => ({
+        roomId: r.roomId,
+        roomName: r.roomName,
+        roomArea: r.roomArea ?? null,
+        items: r.items.map((it) => ({
+          categoryId: it.categoryId,
+          categoryName: it.categoryName,
+          subCategoryId: it.subCategoryId,
+          subCategoryName: it.subCategoryName,
+          height: it.height ?? null,
+          width: it.width ?? null,
+          area: it.area,
+          notes: it.notes ?? null,
+          description: it.description ?? null,
+        })),
+      })),
+    };
+
+    const { data, error } = await supabase.rpc('save_user_quotation', {
+      p_payload: payload as unknown as Json,
+    });
 
     if (error || !data) {
-      console.warn('Unable to fetch customer quotations:', error?.message);
+      console.warn('save_user_quotation RPC error:', error?.message);
+      return { data: null, error: error?.message || 'Failed to save quotation' };
+    }
+
+    // Status transitions go strictly through update_user_quotation_status()
+    if (
+      quotation.status !== data.status &&
+      (quotation.status === 'draft' || quotation.status === 'generated' || quotation.status === 'sent')
+    ) {
+      const statusRes = await this.updateUserQuotationStatus(data.id, quotation.status);
+      if (!statusRes.ok && statusRes.error) {
+        return { data: null, error: statusRes.error };
+      }
+    }
+
+    const refreshed = await this.fetchUserQuotations();
+    const matched = refreshed?.find((q) => q.id === data.id) || null;
+    return { data: matched };
+  },
+
+  async updateUserQuotationStatus(
+    id: string,
+    status: QuotationStatus
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured' };
+    const { error } = await supabase.rpc('update_user_quotation_status', {
+      p_quotation_id: id,
+      p_status: status,
+    });
+    if (error) {
+      console.warn('update_user_quotation_status RPC error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  },
+
+  /* ================= Admin Monitoring ================= */
+
+  async fetchAdminUserStats(): Promise<AdminUserQuotationStat[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('admin_user_quotation_stats')
+      .select('*')
+      .order('total_quoted_value', { ascending: false });
+
+    if (error || !data) {
+      if (error) console.warn('Unable to fetch admin_user_quotation_stats:', error.message);
       return [];
     }
     return data;
   },
 
-  async respondToQuotation(
-    quotationId: string,
-    decision: 'accepted' | 'rejected',
-    note?: string
+  async fetchAllProfiles(): Promise<StaffProfileRow[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error || !data) {
+      if (error) console.warn('Unable to fetch profiles:', error.message);
+      return [];
+    }
+    return data;
+  },
+
+  async updateUserProfileAccess(
+    userId: string,
+    role: UserRole,
+    isActive: boolean
   ): Promise<boolean> {
     if (!supabase) return false;
-    const { error } = await supabase.rpc('respond_to_quotation', {
-      p_quotation_id: quotationId,
-      p_decision: decision,
-      p_note: note ?? null,
-    });
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role, is_active: isActive })
+      .eq('id', userId);
+
     if (error) {
-      console.warn('respond_to_quotation error:', error.message);
+      console.warn('Unable to update profile access:', error.message);
       return false;
     }
     return true;
@@ -218,6 +440,7 @@ export const supabaseService = {
             subCategoryName: it.sub_category_name,
             pricingType: it.pricing_type || 'fixed',
             ratePerSqFt: Number(it.rate_per_sqft) || 0,
+            sellingRatePerSqFt: Number(it.selling_rate_per_sqft) || 0,
             height: it.height !== null && it.height !== undefined ? Number(it.height) : undefined,
             width: it.width !== null && it.width !== undefined ? Number(it.width) : undefined,
             area: Number(it.area) || 0,
@@ -264,6 +487,8 @@ export const supabaseService = {
           notes: row.notes || undefined,
           termsAndConditions: row.terms_and_conditions || undefined,
           validityDays: Number(row.validity_days) || 15,
+          createdBy: row.created_by || undefined,
+          createdByName: row.created_by_name || undefined,
           createdAt: row.created_at,
           updatedAt: row.updated_at,
         };
@@ -277,7 +502,6 @@ export const supabaseService = {
   async upsertQuotation(quotation: Quotation): Promise<boolean> {
     if (!supabase) return false;
     try {
-      // Resolve UUID for quotation (supports legacy string IDs cleanly)
       let quotationUuid = isUuid(quotation.id) ? quotation.id : null;
       if (!quotationUuid) {
         const { data: existing } = await supabase
@@ -289,9 +513,9 @@ export const supabaseService = {
         quotationUuid = existing?.id || deterministicUuid(quotation.id || quotation.referenceNumber);
       }
 
-      const [{ customerId, userId }, { data: catRooms }, { data: catCats }, { data: catSubs }] =
+      const [customerId, { data: catRooms }, { data: catCats }, { data: catSubs }] =
         await Promise.all([
-          resolveCustomerAndUser(quotation),
+          resolveCustomerId(quotation),
           supabase.from('catalog_rooms').select('id, code, name'),
           supabase.from('catalog_categories').select('id, code, name'),
           supabase.from('catalog_sub_categories').select('id, code, name'),
@@ -321,7 +545,6 @@ export const supabaseService = {
           legacy_id: isUuid(quotation.id) ? null : quotation.id,
           reference_number: quotation.referenceNumber,
           customer_id: customerId,
-          user_id: userId,
           customer_name: quotation.customer.customerName,
           contact_number: quotation.customer.contactNumber,
           customer_email: quotation.customer.email || null,
@@ -350,7 +573,6 @@ export const supabaseService = {
         return false;
       }
 
-      // Replace rooms & line items cleanly inside quotation (cascade removes old line items)
       const roomRows: Database['public']['Tables']['quotation_rooms']['Insert'][] = [];
       const itemRows: Database['public']['Tables']['quotation_line_items']['Insert'][] = [];
 
@@ -386,6 +608,7 @@ export const supabaseService = {
             sub_category_name: item.subCategoryName,
             pricing_type: item.pricingType || 'fixed',
             rate_per_sqft: Number(item.ratePerSqFt) || 0,
+            selling_rate_per_sqft: Number(item.sellingRatePerSqFt ?? item.ratePerSqFt) || 0,
             height: item.height ?? null,
             width: item.width ?? null,
             area: Number(item.area) || 0,
@@ -398,7 +621,6 @@ export const supabaseService = {
         });
       });
 
-      // Delete rooms removed from UI (CASCADE deletes their line items)
       const keepRoomIds = roomRows.map((r) => r.id!);
       const { data: existingRooms } = await supabase
         .from('quotation_rooms')
@@ -423,7 +645,6 @@ export const supabaseService = {
         }
       }
 
-      // Delete removed line items
       const keepItemIds = itemRows.map((it) => it.id!);
       const { data: existingItems } = await supabase
         .from('quotation_line_items')
@@ -518,6 +739,7 @@ export const supabaseService = {
           name: s.name,
           pricingType: s.pricing_type,
           rate: Number(s.rate) || 0,
+          baseRate: s.base_rate !== null ? Number(s.base_rate) : undefined,
           description: s.description || undefined,
         });
         subsByCat.set(s.category_id, list);
@@ -543,6 +765,7 @@ export const supabaseService = {
 
       return {
         globalBaseRate: Number(configRes.data?.global_base_rate ?? 1500),
+        defaultSellingRate: Number(configRes.data?.default_selling_rate ?? 1800),
         rooms,
         lastUpdated: configRes.data?.updated_at || new Date().toISOString(),
       };
@@ -559,6 +782,7 @@ export const supabaseService = {
         {
           config_key: 'master',
           global_base_rate: Number(catalog.globalBaseRate) || 0,
+          default_selling_rate: Number(catalog.defaultSellingRate ?? 1800),
           currency: 'INR',
         },
         { onConflict: 'config_key' }
@@ -643,6 +867,7 @@ export const supabaseService = {
               name: sub.name,
               pricing_type: sub.pricingType || 'fixed',
               rate: Number(sub.rate) || 0,
+              base_rate: sub.baseRate !== undefined ? Number(sub.baseRate) : null,
               description: sub.description || null,
               is_active: true,
               sort_order: sIdx + 1,
@@ -651,7 +876,6 @@ export const supabaseService = {
         });
       });
 
-      // Upsert hierarchy top-down
       if (roomRows.length > 0) {
         const { error } = await supabase.from('catalog_rooms').upsert(roomRows, { onConflict: 'id' });
         if (error) {
@@ -674,7 +898,6 @@ export const supabaseService = {
         }
       }
 
-      // Prune deleted items bottom-up
       const keepSubIds = new Set(subRows.map((s) => s.id));
       const subsToDelete = (existingSubsRes.data || [])
         .map((s) => s.id)
@@ -706,7 +929,7 @@ export const supabaseService = {
     }
   },
 
-  /* ================= Admin: Company Settings ================= */
+  /* ================= Company Settings ================= */
 
   async fetchSettings(): Promise<CompanySettings | null> {
     if (!supabase) return null;
@@ -767,6 +990,7 @@ export const supabaseService = {
         defaultValidityDays: cs.default_validity_days,
         defaultGstPercent: Number(cs.default_gst_percent),
         enableGstByDefault: cs.enable_gst_by_default,
+        maxUserDiscountPercent: Number(cs.max_user_discount_percent ?? 10),
         paymentMilestones: (milestonesRes.data || []).map((m) => ({
           percentage: Number(m.percentage),
           stage: m.stage,
@@ -811,6 +1035,7 @@ export const supabaseService = {
             default_validity_days: Number(settings.defaultValidityDays) || 15,
             default_gst_percent: Number(settings.defaultGstPercent) || 18,
             enable_gst_by_default: Boolean(settings.enableGstByDefault),
+            max_user_discount_percent: Number(settings.maxUserDiscountPercent ?? 10),
           },
           { onConflict: 'settings_key' }
         )
@@ -822,7 +1047,6 @@ export const supabaseService = {
         return false;
       }
 
-      // Replace child settings tables cleanly
       await Promise.all([
         supabase.from('payment_milestones').delete().eq('company_settings_id', cs.id),
         supabase.from('material_specifications').delete().eq('company_settings_id', cs.id),

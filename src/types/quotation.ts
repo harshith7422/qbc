@@ -10,7 +10,8 @@ export interface QuotationLineItem {
   subCategoryId: string;
   subCategoryName: string;
   pricingType?: PricingType;
-  ratePerSqFt: number; // Snapshot of rate used at creation time
+  ratePerSqFt: number; // Admin internal cost rate per sq.ft
+  sellingRatePerSqFt?: number; // Customer-facing selling rate per sq.ft
   height?: number; // Height in ft
   width?: number; // Width in ft
   area: number; // in sq.ft (height * width)
@@ -50,6 +51,8 @@ export interface Quotation {
   notes?: string;
   termsAndConditions?: string[];
   validityDays: number;
+  createdBy?: string;
+  createdByName?: string;
   createdAt: string;
   updatedAt: string;
 }

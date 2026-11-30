@@ -20,6 +20,7 @@ export interface CompanySettings {
   defaultValidityDays: number;
   defaultGstPercent: number;
   enableGstByDefault: boolean;
+  maxUserDiscountPercent?: number;
   materialSpecifications: MaterialSpec[];
   termsAndConditions: string[];
   paymentMilestones: {

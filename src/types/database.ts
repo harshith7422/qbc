@@ -66,6 +66,7 @@ export interface Database {
           id: string;
           config_key: string;
           global_base_rate: number;
+          default_selling_rate: number;
           currency: string;
           updated_by: string | null;
           created_at: string;
@@ -75,6 +76,7 @@ export interface Database {
           id?: string;
           config_key?: string;
           global_base_rate?: number;
+          default_selling_rate?: number;
           currency?: string;
           updated_by?: string | null;
           created_at?: string;
@@ -84,6 +86,7 @@ export interface Database {
           id?: string;
           config_key?: string;
           global_base_rate?: number;
+          default_selling_rate?: number;
           currency?: string;
           updated_by?: string | null;
           created_at?: string;
@@ -179,6 +182,7 @@ export interface Database {
           name: string;
           pricing_type: PricingType;
           rate: number;
+          base_rate: number | null;
           description: string | null;
           is_active: boolean;
           sort_order: number;
@@ -192,6 +196,7 @@ export interface Database {
           name: string;
           pricing_type?: PricingType;
           rate?: number;
+          base_rate?: number | null;
           description?: string | null;
           is_active?: boolean;
           sort_order?: number;
@@ -205,6 +210,7 @@ export interface Database {
           name?: string;
           pricing_type?: PricingType;
           rate?: number;
+          base_rate?: number | null;
           description?: string | null;
           is_active?: boolean;
           sort_order?: number;
@@ -240,6 +246,7 @@ export interface Database {
           default_validity_days: number;
           default_gst_percent: number;
           enable_gst_by_default: boolean;
+          max_user_discount_percent: number;
           updated_by: string | null;
           created_at: string;
           updated_at: string;
@@ -263,6 +270,7 @@ export interface Database {
           default_validity_days?: number;
           default_gst_percent?: number;
           enable_gst_by_default?: boolean;
+          max_user_discount_percent?: number;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -286,6 +294,7 @@ export interface Database {
           default_validity_days?: number;
           default_gst_percent?: number;
           enable_gst_by_default?: boolean;
+          max_user_discount_percent?: number;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -484,47 +493,41 @@ export interface Database {
       customers: {
         Row: {
           id: string;
-          user_id: string | null;
           customer_name: string;
           contact_number: string;
           email: string | null;
           default_project_location: string | null;
           notes: string | null;
           created_by: string | null;
+          created_by_name: string;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
-          user_id?: string | null;
           customer_name: string;
           contact_number: string;
           email?: string | null;
           default_project_location?: string | null;
           notes?: string | null;
           created_by?: string | null;
+          created_by_name?: string;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
-          user_id?: string | null;
           customer_name?: string;
           contact_number?: string;
           email?: string | null;
           default_project_location?: string | null;
           notes?: string | null;
           created_by?: string | null;
+          created_by_name?: string;
           created_at?: string;
           updated_at?: string;
         };
         Relationships: [
-          {
-            foreignKeyName: 'customers_user_id_fkey';
-            columns: ['user_id'];
-            referencedRelation: 'profiles';
-            referencedColumns: ['id'];
-          },
           {
             foreignKeyName: 'customers_created_by_fkey';
             columns: ['created_by'];
@@ -539,8 +542,8 @@ export interface Database {
           legacy_id: string | null;
           reference_number: string;
           customer_id: string | null;
-          user_id: string | null;
           created_by: string | null;
+          created_by_name: string;
           customer_name: string;
           contact_number: string;
           customer_email: string | null;
@@ -570,8 +573,8 @@ export interface Database {
           legacy_id?: string | null;
           reference_number: string;
           customer_id?: string | null;
-          user_id?: string | null;
           created_by?: string | null;
+          created_by_name?: string;
           customer_name: string;
           contact_number: string;
           customer_email?: string | null;
@@ -601,8 +604,8 @@ export interface Database {
           legacy_id?: string | null;
           reference_number?: string;
           customer_id?: string | null;
-          user_id?: string | null;
           created_by?: string | null;
+          created_by_name?: string;
           customer_name?: string;
           contact_number?: string;
           customer_email?: string | null;
@@ -632,12 +635,6 @@ export interface Database {
             foreignKeyName: 'quotations_customer_id_fkey';
             columns: ['customer_id'];
             referencedRelation: 'customers';
-            referencedColumns: ['id'];
-          },
-          {
-            foreignKeyName: 'quotations_user_id_fkey';
-            columns: ['user_id'];
-            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
           {
@@ -710,6 +707,7 @@ export interface Database {
           sub_category_name: string;
           pricing_type: PricingType;
           rate_per_sqft: number;
+          selling_rate_per_sqft: number;
           height: number | null;
           width: number | null;
           area: number;
@@ -733,6 +731,7 @@ export interface Database {
           sub_category_name: string;
           pricing_type?: PricingType;
           rate_per_sqft?: number;
+          selling_rate_per_sqft?: number;
           height?: number | null;
           width?: number | null;
           area?: number;
@@ -756,6 +755,7 @@ export interface Database {
           sub_category_name?: string;
           pricing_type?: PricingType;
           rate_per_sqft?: number;
+          selling_rate_per_sqft?: number;
           height?: number | null;
           width?: number | null;
           area?: number;
@@ -960,12 +960,52 @@ export interface Database {
         };
         Relationships: [];
       };
-      customer_quotations_view: {
+      admin_user_quotation_stats: {
+        Row: {
+          user_id: string;
+          full_name: string;
+          email: string | null;
+          role: UserRole;
+          is_active: boolean;
+          total_quotations: number;
+          draft_count: number;
+          generated_count: number;
+          sent_count: number;
+          accepted_count: number;
+          rejected_count: number;
+          total_quoted_value: number;
+          accepted_value: number;
+          total_base_cost: number;
+          total_margin: number;
+          last_quotation_at: string | null;
+        };
+        Relationships: [];
+      };
+      user_catalog_view: {
+        Row: {
+          room_id: string;
+          room_name: string;
+          is_custom: boolean;
+          room_sort_order: number;
+          category_id: string;
+          category_name: string;
+          category_sort_order: number;
+          sub_category_id: string;
+          sub_category_name: string;
+          pricing_type: PricingType;
+          selling_rate: number;
+          description: string | null;
+          sub_sort_order: number;
+        };
+        Relationships: [];
+      };
+      user_quotations_view: {
         Row: {
           id: string;
           reference_number: string;
           customer_id: string | null;
-          user_id: string | null;
+          created_by: string | null;
+          created_by_name: string;
           customer_name: string;
           contact_number: string;
           customer_email: string | null;
@@ -984,17 +1024,16 @@ export interface Database {
           tax_percent: number;
           tax_amount: number;
           grand_total: number;
-          client_responded_at: string | null;
-          client_response_note: string | null;
           created_at: string;
           updated_at: string;
         };
         Relationships: [];
       };
-      customer_quotation_rooms_view: {
+      user_quotation_rooms_view: {
         Row: {
           id: string;
           quotation_id: string;
+          catalog_room_id: string | null;
           room_name: string;
           room_area: number | null;
           sort_order: number;
@@ -1003,13 +1042,17 @@ export interface Database {
         };
         Relationships: [];
       };
-      customer_quotation_line_items_view: {
+      user_quotation_line_items_view: {
         Row: {
           id: string;
           quotation_room_id: string;
           quotation_id: string;
+          catalog_category_id: string | null;
+          catalog_sub_category_id: string | null;
           category_name: string;
           sub_category_name: string;
+          pricing_type: PricingType;
+          selling_rate_per_sqft: number;
           height: number | null;
           width: number | null;
           area: number;
@@ -1024,25 +1067,32 @@ export interface Database {
       };
     };
     Functions: {
-      can_user_view_quotation: {
-        Args: { p_quotation_id: string };
-        Returns: boolean;
-      };
       is_admin: {
         Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      is_active_user: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      is_quotation_creator: {
+        Args: { p_quotation_id: string };
         Returns: boolean;
       };
       recalculate_quotation_totals: {
         Args: { p_quotation_id: string };
         Returns: undefined;
       };
-      respond_to_quotation: {
+      save_user_quotation: {
+        Args: { p_payload: Json };
+        Returns: Database['public']['Views']['user_quotations_view']['Row'];
+      };
+      update_user_quotation_status: {
         Args: {
           p_quotation_id: string;
-          p_decision: QuotationStatus;
-          p_note?: string | null;
+          p_status: QuotationStatus;
         };
-        Returns: Database['public']['Tables']['quotations']['Row'];
+        Returns: Database['public']['Views']['user_quotations_view']['Row'];
       };
     };
     Enums: {
