@@ -3,14 +3,21 @@ import { Session } from '@supabase/supabase-js';
 import { Sidebar, NavTab } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginPage } from './pages/LoginPage';
-import { UserPortalPlaceholder } from './pages/UserPortalPlaceholder';
 
 // Lazy-load heavy page components — each becomes its own code-split chunk
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
-const CreateQuotation = lazy(() => import('./pages/CreateQuotation').then((m) => ({ default: m.CreateQuotation })));
-const QuotationHistory = lazy(() => import('./pages/QuotationHistory').then((m) => ({ default: m.QuotationHistory })));
-const QuotationPreview = lazy(() => import('./pages/QuotationPreview').then((m) => ({ default: m.QuotationPreview })));
-const MasterPricing = lazy(() => import('./pages/MasterPricing').then((m) => ({ default: m.MasterPricing })));
+const CreateQuotation = lazy(() =>
+  import('./pages/CreateQuotation').then((m) => ({ default: m.CreateQuotation }))
+);
+const QuotationHistory = lazy(() =>
+  import('./pages/QuotationHistory').then((m) => ({ default: m.QuotationHistory }))
+);
+const QuotationPreview = lazy(() =>
+  import('./pages/QuotationPreview').then((m) => ({ default: m.QuotationPreview }))
+);
+const MasterPricing = lazy(() =>
+  import('./pages/MasterPricing').then((m) => ({ default: m.MasterPricing }))
+);
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 
 const PageLoader: React.FC = () => (
@@ -24,7 +31,7 @@ import { pricingService } from './services/pricingService';
 import { quotationService } from './services/quotationService';
 import { settingsService } from './services/settingsService';
 import { storageService } from './services/storageService';
-import { supabaseService } from './services/supabaseService';
+import { supabaseService, AdminUserQuotationStat } from './services/supabaseService';
 
 import { MasterPricingCatalog } from './types/pricing';
 import { Quotation, QuotationStatus } from './types/quotation';
@@ -39,10 +46,11 @@ export const App: React.FC = () => {
   // Navigation State
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
 
-  // Core Data States (local cache hydrated from Supabase when admin logs in)
+  // Core Data States
   const [catalog, setCatalog] = useState<MasterPricingCatalog>(() => pricingService.getCatalog());
   const [quotations, setQuotations] = useState<Quotation[]>(() => quotationService.getQuotations());
   const [settings, setSettings] = useState<CompanySettings>(() => settingsService.getSettings());
+  const [adminUserStats, setAdminUserStats] = useState<AdminUserQuotationStat[]>([]);
 
   // Active Context States
   const [activeQuotation, setActiveQuotation] = useState<Quotation | null>(null);
@@ -57,6 +65,9 @@ export const App: React.FC = () => {
 
     const userProfile = await authService.fetchProfile(activeSession.user.id);
     setProfile(userProfile);
+    if (userProfile && userProfile.role !== 'admin') {
+      setCurrentTab('create');
+    }
     setAuthLoading(false);
   }, []);
 
@@ -88,17 +99,19 @@ export const App: React.FC = () => {
     };
   }, [loadProfileForSession]);
 
-  // 2. Sync Normalized Supabase Tables when Authenticated Admin is Active
+  // 2. Sync Supabase Data according to Authenticated Role
   useEffect(() => {
-    if (!session || profile?.role !== 'admin' || !profile.is_active) return;
+    if (!session || !profile || !profile.is_active) return;
 
     let isMounted = true;
-    const syncFromCloud = async () => {
+
+    const syncAdmin = async () => {
       try {
-        const [cloudQuotations, cloudCatalog, cloudSettings] = await Promise.all([
+        const [cloudQuotations, cloudCatalog, cloudSettings, stats] = await Promise.all([
           supabaseService.fetchQuotations(),
           supabaseService.fetchPricingCatalog(),
           supabaseService.fetchSettings(),
+          supabaseService.fetchAdminUserStats(),
         ]);
 
         if (!isMounted) return;
@@ -115,22 +128,57 @@ export const App: React.FC = () => {
           setSettings(cloudSettings);
           storageService.set('SETTINGS', cloudSettings);
         }
+        setAdminUserStats(stats);
       } catch (err) {
-        console.warn('Initial Supabase sync check:', err);
+        console.warn('Admin Supabase sync check:', err);
       }
     };
 
-    syncFromCloud();
+    const syncStaffUser = async () => {
+      try {
+        const [userQuotations, userCatalog, cloudSettings] = await Promise.all([
+          supabaseService.fetchUserQuotations(),
+          supabaseService.fetchUserCatalog(),
+          supabaseService.fetchSettings(),
+        ]);
+
+        if (!isMounted) return;
+
+        // Staff users only ever see their own real DB quotations (never mock data)
+        const ownQuotes = userQuotations || [];
+        setQuotations(ownQuotes);
+        storageService.set('QUOTATIONS', ownQuotes);
+
+        if (userCatalog && userCatalog.rooms.length > 0) {
+          setCatalog(userCatalog);
+          storageService.set('PRICING', userCatalog);
+        }
+        if (cloudSettings) {
+          setSettings(cloudSettings);
+          storageService.set('SETTINGS', cloudSettings);
+        }
+      } catch (err) {
+        console.warn('Staff user Supabase sync check:', err);
+      }
+    };
+
+    if (profile.role === 'admin') {
+      syncAdmin();
+    } else {
+      syncStaffUser();
+    }
 
     return () => {
       isMounted = false;
     };
-  }, [session, profile?.role, profile?.is_active]);
+  }, [session, profile]);
 
   const handleSignOut = async () => {
     await authService.signOut();
     setSession(null);
     setProfile(null);
+    setActiveQuotation(null);
+    setEditingQuotation(null);
   };
 
   // Auth Route Guards
@@ -162,8 +210,8 @@ export const App: React.FC = () => {
           <h2 className="text-lg font-bold font-serif text-brand-950">Profile Not Ready</h2>
           <p className="text-xs text-slate-600">
             Signed in as <strong>{session.user.email}</strong>, but your row in{' '}
-            <code>public.profiles</code> was not found yet. Ensure migrations <code>001–007</code>{' '}
-            have been executed in Supabase.
+            <code>public.profiles</code> was not found yet. Ensure migrations{' '}
+            <code>001–009</code> have been executed in Supabase.
           </p>
           <div className="flex items-center justify-center gap-3">
             <button
@@ -188,9 +236,11 @@ export const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-stone-warm flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-stone-border p-6 max-w-md w-full text-center space-y-4 shadow-card">
-          <h2 className="text-lg font-bold font-serif text-rose-700">Account Inactive</h2>
+          <h2 className="text-lg font-bold font-serif text-amber-800">
+            Account Waiting for Admin Approval
+          </h2>
           <p className="text-xs text-slate-600">
-            Your account ({profile.email}) is currently disabled. Contact a BlueCraft administrator.
+            Your account (<strong>{profile.email}</strong>) is pending administrator approval or has been deactivated. Once an admin activates your account in Studio Settings, sign in again to continue.
           </p>
           <button
             onClick={handleSignOut}
@@ -203,35 +253,71 @@ export const App: React.FC = () => {
     );
   }
 
-  // User Role -> Limited Client Portal Placeholder
-  if (profile.role !== 'admin') {
-    return <UserPortalPlaceholder profile={profile} onSignOut={handleSignOut} />;
-  }
+  const isAdmin = profile.role === 'admin';
 
-  // Admin Role -> Full Admin App Handlers
+  // Enforce role-restricted navigation tabs
+  const effectiveTab: NavTab =
+    !isAdmin && (currentTab === 'dashboard' || currentTab === 'pricing' || currentTab === 'settings')
+      ? 'create'
+      : currentTab;
+
+  // Sync catalog updates (Admin only)
   const handleUpdateCatalog = (newCatalog: MasterPricingCatalog) => {
+    if (!isAdmin) return;
     pricingService.saveCatalog(newCatalog);
     setCatalog(newCatalog);
   };
 
   const handleResetCatalog = () => {
+    if (!isAdmin) return;
     const fresh = pricingService.resetToDefault();
     setCatalog(fresh);
   };
 
+  // Sync quotation updates
   const handleSaveQuotation = (quotation: Quotation) => {
-    const saved = quotationService.saveQuotation(quotation);
+    const creatorLabel =
+      quotation.createdByName ||
+      profile.full_name?.trim() ||
+      profile.email ||
+      'Studio Staff';
+    const withCreator: Quotation = {
+      ...quotation,
+      createdBy: quotation.createdBy || profile.id,
+      createdByName: creatorLabel,
+    };
+
+    const saved = quotationService.saveQuotation(
+      withCreator,
+      profile.role,
+      (authoritative) => {
+        setQuotations(quotationService.getQuotations());
+        setActiveQuotation((prev) =>
+          prev && (prev.id === withCreator.id || prev.id === authoritative.id)
+            ? authoritative
+            : prev
+        );
+      }
+    );
     setQuotations(quotationService.getQuotations());
     setActiveQuotation(saved);
   };
 
   const handleUpdateQuotationStatus = (id: string, status: QuotationStatus) => {
-    quotationService.updateStatus(id, status);
+    quotationService.updateStatus(id, status, profile.role, (errMsg) => {
+      alert(errMsg);
+      supabaseService.fetchUserQuotations().then((rows) => {
+        if (rows) {
+          setQuotations(rows);
+          storageService.set('QUOTATIONS', rows);
+        }
+      });
+    });
     setQuotations(quotationService.getQuotations());
   };
 
   const handleDuplicateQuotation = (id: string) => {
-    const duplicated = quotationService.duplicateQuotation(id);
+    const duplicated = quotationService.duplicateQuotation(id, profile.role);
     if (duplicated) {
       setQuotations(quotationService.getQuotations());
       setEditingQuotation(duplicated);
@@ -240,6 +326,7 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteQuotation = (id: string) => {
+    if (!isAdmin) return;
     quotationService.deleteQuotation(id);
     setQuotations(quotationService.getQuotations());
   };
@@ -260,11 +347,13 @@ export const App: React.FC = () => {
   };
 
   const handleSaveSettings = (newSettings: CompanySettings) => {
+    if (!isAdmin) return;
     settingsService.saveSettings(newSettings);
     setSettings(newSettings);
   };
 
   const handleResetAllData = () => {
+    if (!isAdmin) return;
     storageService.clearAll();
     setCatalog(pricingService.getCatalog());
     setQuotations(quotationService.getQuotations());
@@ -281,9 +370,10 @@ export const App: React.FC = () => {
     <div className="flex min-h-screen bg-stone-warm">
       {/* Sidebar Navigation */}
       <Sidebar
-        currentTab={currentTab}
+        currentTab={effectiveTab}
         onSelectTab={(tab) => {
-          if (tab === 'create' && currentTab !== 'create') {
+          if (!isAdmin && (tab === 'dashboard' || tab === 'pricing' || tab === 'settings')) return;
+          if (tab === 'create' && effectiveTab !== 'create') {
             setEditingQuotation(null);
           }
           setCurrentTab(tab);
@@ -291,6 +381,7 @@ export const App: React.FC = () => {
         quotationCount={quotations.length}
         draftCount={draftCount}
         tagline={settings.tagline}
+        userRole={profile.role}
         userEmail={profile.email || session.user.email}
         onSignOut={handleSignOut}
       />
@@ -298,20 +389,23 @@ export const App: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         <Header
-          currentTab={currentTab}
+          currentTab={effectiveTab}
           onNavigate={(tab) => {
+            if (!isAdmin && (tab === 'dashboard' || tab === 'pricing' || tab === 'settings')) return;
             if (tab === 'create') setEditingQuotation(null);
             setCurrentTab(tab);
           }}
           globalBaseRate={catalog.globalBaseRate}
+          userRole={profile.role}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <Suspense fallback={<PageLoader />}>
-            {currentTab === 'dashboard' && (
+            {isAdmin && effectiveTab === 'dashboard' && (
               <Dashboard
                 quotations={quotations}
                 catalog={catalog}
+                userStats={adminUserStats}
                 onNavigateCreate={handleNewQuotation}
                 onNavigateHistory={() => setCurrentTab('history')}
                 onNavigatePricing={() => setCurrentTab('pricing')}
@@ -319,7 +413,7 @@ export const App: React.FC = () => {
               />
             )}
 
-            {currentTab === 'create' && (
+            {effectiveTab === 'create' && (
               <CreateQuotation
                 catalog={catalog}
                 onSaveQuotation={handleSaveQuotation}
@@ -330,12 +424,16 @@ export const App: React.FC = () => {
                   setCurrentTab('history');
                 }}
                 existingQuotationsCount={quotations.length}
+                userRole={profile.role}
+                maxUserDiscountPercent={settings.maxUserDiscountPercent ?? 10}
+                defaultGstPercent={settings.defaultGstPercent ?? 18}
               />
             )}
 
-            {currentTab === 'history' && (
+            {effectiveTab === 'history' && (
               <QuotationHistory
                 quotations={quotations}
+                userRole={profile.role}
                 onViewQuotation={handlePreviewQuotation}
                 onEditQuotation={handleEditQuotation}
                 onDuplicateQuotation={handleDuplicateQuotation}
@@ -345,7 +443,7 @@ export const App: React.FC = () => {
               />
             )}
 
-            {currentTab === 'preview' && (
+            {effectiveTab === 'preview' && (activeQuotation || quotations[0]) && (
               <QuotationPreview
                 quotation={activeQuotation || quotations[0]}
                 settings={settings}
@@ -360,7 +458,7 @@ export const App: React.FC = () => {
               />
             )}
 
-            {currentTab === 'pricing' && (
+            {isAdmin && effectiveTab === 'pricing' && (
               <MasterPricing
                 catalog={catalog}
                 onUpdateCatalog={handleUpdateCatalog}
@@ -368,9 +466,10 @@ export const App: React.FC = () => {
               />
             )}
 
-            {currentTab === 'settings' && (
+            {isAdmin && effectiveTab === 'settings' && (
               <Settings
                 settings={settings}
+                currentUserId={profile.id}
                 onSaveSettings={handleSaveSettings}
                 onResetSettings={() => setSettings(settingsService.resetToDefault())}
                 onResetAllData={handleResetAllData}

@@ -7,12 +7,14 @@ interface HeaderProps {
   currentTab: NavTab;
   onNavigate: (tab: NavTab) => void;
   globalBaseRate: number;
+  userRole?: 'admin' | 'user';
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentTab,
   onNavigate,
   globalBaseRate,
+  userRole = 'admin',
 }) => {
   const titles: Record<NavTab, { title: string; subtitle: string }> = {
     dashboard: {
@@ -62,19 +64,21 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right Controls */}
       <div className="flex items-center gap-3 self-end sm:self-auto">
-        {/* Global Rate Pill */}
-        <button
-          onClick={() => onNavigate('pricing')}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-stone-warm hover:bg-stone-200/70 border border-stone-border text-xs text-slate-700 transition group"
-          title="Click to view/edit Master Pricing"
-        >
-          <Sliders className="w-3.5 h-3.5 text-accent-gold" />
-          <span className="text-slate-500 hidden md:inline">Base Rate:</span>
-          <span className="font-semibold text-brand-900 font-mono">
-            {formatINR(globalBaseRate)}
-            <span className="text-[10px] text-slate-500 font-normal"> /sq.ft</span>
-          </span>
-        </button>
+        {/* Global Rate Pill (Admin Only) */}
+        {userRole === 'admin' && (
+          <button
+            onClick={() => onNavigate('pricing')}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-stone-warm hover:bg-stone-200/70 border border-stone-border text-xs text-slate-700 transition group"
+            title="Click to view/edit Master Pricing"
+          >
+            <Sliders className="w-3.5 h-3.5 text-accent-gold" />
+            <span className="text-slate-500 hidden md:inline">Base Rate:</span>
+            <span className="font-semibold text-brand-900 font-mono">
+              {formatINR(globalBaseRate)}
+              <span className="text-[10px] text-slate-500 font-normal"> /sq.ft</span>
+            </span>
+          </button>
+        )}
 
         {/* Date Chip */}
         <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-border/60">

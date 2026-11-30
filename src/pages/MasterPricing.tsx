@@ -34,15 +34,18 @@ export const MasterPricing: React.FC<MasterPricingProps> = ({
     setTimeout(() => setSaveSuccessMessage(null), 3000);
   };
 
-  // 1. Save Global Base Rate
-  const handleSaveGlobalRate = (newRate: number) => {
+  // 1. Save Global Base & Variable Selling Rate
+  const handleSaveGlobalRate = (newRate: number, newSellingRate?: number) => {
     const updated: MasterPricingCatalog = {
       ...catalog,
       globalBaseRate: newRate,
+      defaultSellingRate: newSellingRate ?? catalog.defaultSellingRate ?? 1800,
       lastUpdated: new Date().toISOString(),
     };
     onUpdateCatalog(updated);
-    showNotification(`Global Base Rate updated to ₹${newRate.toLocaleString('en-IN')}/sq.ft`);
+    showNotification(
+      `Rates updated — Base: ₹${newRate.toLocaleString('en-IN')}/sq.ft, Selling: ₹${(updated.defaultSellingRate ?? 1800).toLocaleString('en-IN')}/sq.ft`
+    );
   };
 
   // 2. Room Management
@@ -222,6 +225,7 @@ export const MasterPricing: React.FC<MasterPricingProps> = ({
       {/* Section A: Global Base Sq.Ft Rate */}
       <GlobalRateCard
         currentRate={catalog.globalBaseRate}
+        currentSellingRate={catalog.defaultSellingRate ?? 1800}
         onSaveRate={handleSaveGlobalRate}
       />
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CompanySettings, MaterialSpec } from '../types/settings';
 import { 
   Building, 
@@ -21,13 +21,16 @@ import {
   Cloud,
   RefreshCw,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Users
 } from 'lucide-react';
 import { storageService } from '../services/storageService';
-import { supabaseService } from '../services/supabaseService';
+import { supabaseService, StaffProfileRow } from '../services/supabaseService';
+import { UserRole } from '../types/database';
 
 interface SettingsProps {
   settings: CompanySettings;
+  currentUserId?: string;
   onSaveSettings: (settings: CompanySettings) => void;
   onResetSettings: () => void;
   onResetAllData: () => void;
@@ -35,6 +38,7 @@ interface SettingsProps {
 
 export const Settings: React.FC<SettingsProps> = ({
   settings,
+  currentUserId,
   onSaveSettings,
   onResetSettings,
   onResetAllData,
@@ -50,6 +54,41 @@ export const Settings: React.FC<SettingsProps> = ({
   const [sectionInputs, setSectionInputs] = useState<Record<number, string>>({});
   const [isSyncing, setIsSyncing] = useState(false);
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<StaffProfileRow[]>([]);
+  const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profileBusyId, setProfileBusyId] = useState<string | null>(null);
+
+  const loadProfiles = async () => {
+    setProfilesLoading(true);
+    const list = await supabaseService.fetchAllProfiles();
+    setProfiles(list);
+    setProfilesLoading(false);
+  };
+
+  useEffect(() => {
+    loadProfiles();
+  }, []);
+
+  const handleUpdateUserAccess = async (
+    target: StaffProfileRow,
+    nextRole: UserRole,
+    nextActive: boolean
+  ) => {
+    if (target.id === currentUserId && !nextActive) {
+      alert('You cannot deactivate your own active admin account.');
+      return;
+    }
+    setProfileBusyId(target.id);
+    const ok = await supabaseService.updateUserProfileAccess(target.id, nextRole, nextActive);
+    if (ok) {
+      setProfiles((prev) =>
+        prev.map((p) => (p.id === target.id ? { ...p, role: nextRole, is_active: nextActive } : p))
+      );
+    } else {
+      alert('Failed to update user access. Check Supabase connection & migrations.');
+    }
+    setProfileBusyId(null);
+  };
 
   const handleTestCloudConnection = async () => {
     setCloudMessage('Testing Supabase connection...');
@@ -371,6 +410,29 @@ export const Settings: React.FC<SettingsProps> = ({
                 onChange={(e) => handleChange('gstin', e.target.value)}
                 className="w-full px-3.5 py-2 rounded-xl border border-stone-border bg-stone-warm/50 text-xs font-medium text-brand-950 font-mono focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-900"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                Max Staff Discount Limit (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={formData.maxUserDiscountPercent ?? 10}
+                onChange={(e) =>
+                  handleChange(
+                    'maxUserDiscountPercent',
+                    Math.max(0, Math.min(100, Number(e.target.value) || 0))
+                  )
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-stone-border bg-stone-warm/50 text-xs font-bold font-mono text-brand-950 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-900"
+              />
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                Enforced in PostgreSQL for all staff users (role = user).
+              </span>
             </div>
 
             <div className="sm:col-span-2">
@@ -696,6 +758,88 @@ export const Settings: React.FC<SettingsProps> = ({
           <Plus className="w-4 h-4" />
           <span>Add New Section</span>
         </button>
+
+        {/* Team & User Access Control Card (Admin Approval & Roles) */}
+        <div className="bg-white rounded-2xl border border-stone-border/80 p-5 shadow-card space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-stone-border/70 flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-accent-gold" />
+              <h3 className="text-sm font-bold font-serif text-brand-950">
+                Team &amp; User Approval Control
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={loadProfiles}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-border bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-slate-700 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${profilesLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh Users</span>
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            New sign-ups start as inactive (<code>is_active = false</code>) with role <code>user</code> until an Admin activates them here.
+          </p>
+
+          {profiles.length === 0 ? (
+            <div className="text-xs text-slate-400 py-4 text-center">
+              {profilesLoading ? 'Loading registered users...' : 'No profiles found in Supabase yet.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
+              {profiles.map((u) => (
+                <div
+                  key={u.id}
+                  className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white hover:bg-stone-50/70 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-brand-950 flex items-center gap-2">
+                      <span>{u.full_name || 'Unnamed User'}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          u.is_active
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {u.is_active ? 'Active' : 'Pending Approval'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{u.email}</div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <select
+                      disabled={profileBusyId === u.id || u.id === currentUserId}
+                      value={u.role}
+                      onChange={(e) =>
+                        handleUpdateUserAccess(u, e.target.value as UserRole, u.is_active)
+                      }
+                      className="px-2.5 py-1.5 rounded-lg border border-stone-border bg-white text-xs font-semibold text-slate-700 disabled:opacity-60"
+                    >
+                      <option value="user">Staff (user)</option>
+                      <option value="admin">Admin</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={profileBusyId === u.id || u.id === currentUserId}
+                      onClick={() => handleUpdateUserAccess(u, u.role, !u.is_active)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-50 ${
+                        u.is_active
+                          ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      }`}
+                    >
+                      {u.is_active ? 'Deactivate' : 'Approve & Activate'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Supabase Cloud Database Sync Card */}
         <div className="bg-white rounded-2xl border border-stone-border/80 p-5 shadow-card space-y-4">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Quotation } from '../types/quotation';
 import { MasterPricingCatalog } from '../types/pricing';
+import { AdminUserQuotationStat } from '../services/supabaseService';
 import { formatINR } from '../utils/formatCurrency';
 import { 
   FileText, 
@@ -18,12 +19,14 @@ import {
   XCircle,
   ChevronRight,
   TrendingUp,
-  Sparkles
+  Sparkles,
+  Users
 } from 'lucide-react';
 
 interface DashboardProps {
   quotations: Quotation[];
   catalog: MasterPricingCatalog;
+  userStats?: AdminUserQuotationStat[];
   onNavigateCreate: () => void;
   onNavigateHistory: () => void;
   onNavigatePricing: () => void;
@@ -33,6 +36,7 @@ interface DashboardProps {
 export const Dashboard: React.FC<DashboardProps> = ({
   quotations,
   catalog,
+  userStats = [],
   onNavigateCreate,
   onNavigateHistory,
   onNavigatePricing,
@@ -290,11 +294,78 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <span>Studio Data Policy</span>
             </div>
             <p className="leading-relaxed">
-              All proposals and catalog adjustments are persisted in your local browser sandbox. You can reset to official studio defaults or export/import your JSON records from Settings at any time.
+              Base calculation prices and unit margins are visible only to Admins and are hidden from staff users and customer PDF exports.
             </p>
           </div>
         </div>
       </div>
+
+      {/* Admin Monitoring: Quotations & Totals per User */}
+      {userStats.length > 0 && (
+        <div className="bg-white rounded-2xl border border-stone-border/80 p-5 shadow-card space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-stone-border/70">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-accent-gold" />
+              <h3 className="text-base font-bold font-serif text-brand-950">
+                Team Quotation Monitoring
+              </h3>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Quotations, statuses, totals &amp; internal margin per user
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-stone-100/75 border-b border-stone-border text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                  <th className="py-2.5 px-3">Member</th>
+                  <th className="py-2.5 px-3 text-center">Total</th>
+                  <th className="py-2.5 px-3 text-center">Draft</th>
+                  <th className="py-2.5 px-3 text-center">Gen</th>
+                  <th className="py-2.5 px-3 text-center">Sent</th>
+                  <th className="py-2.5 px-3 text-center">Accepted</th>
+                  <th className="py-2.5 px-3 text-center">Rejected</th>
+                  <th className="py-2.5 px-3 text-right">Quoted Value</th>
+                  <th className="py-2.5 px-3 text-right">Est. Margin</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {userStats.map((u) => (
+                  <tr key={u.user_id} className="hover:bg-stone-50/60">
+                    <td className="py-2.5 px-3">
+                      <div className="font-bold text-brand-950 flex items-center gap-1.5">
+                        <span>{u.full_name || u.email || 'User'}</span>
+                        <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-stone-100 text-slate-600">
+                          {u.role}
+                        </span>
+                        {!u.is_active && (
+                          <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                            inactive
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-400">{u.email}</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono font-bold">{u.total_quotations}</td>
+                    <td className="py-2.5 px-3 text-center font-mono text-amber-700">{u.draft_count}</td>
+                    <td className="py-2.5 px-3 text-center font-mono text-indigo-700">{u.generated_count}</td>
+                    <td className="py-2.5 px-3 text-center font-mono text-blue-700">{u.sent_count}</td>
+                    <td className="py-2.5 px-3 text-center font-mono text-emerald-700">{u.accepted_count}</td>
+                    <td className="py-2.5 px-3 text-center font-mono text-rose-700">{u.rejected_count}</td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-brand-950">
+                      {formatINR(u.total_quoted_value)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-700">
+                      {formatINR(u.total_margin)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

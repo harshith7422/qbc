@@ -20,6 +20,9 @@ interface CreateQuotationProps {
   editingQuotation?: Quotation | null;
   onCancelEdit?: () => void;
   existingQuotationsCount: number;
+  userRole?: 'admin' | 'user';
+  maxUserDiscountPercent?: number;
+  defaultGstPercent?: number;
 }
 
 export const CreateQuotation: React.FC<CreateQuotationProps> = ({
@@ -29,7 +32,16 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
   editingQuotation,
   onCancelEdit,
   existingQuotationsCount,
+  userRole = 'admin',
+  maxUserDiscountPercent = 10,
+  defaultGstPercent = 18,
 }) => {
+  const isLockedForUser =
+    userRole !== 'admin' &&
+    Boolean(
+      editingQuotation &&
+        ['sent', 'accepted', 'rejected'].includes(editingQuotation.status)
+    );
   // Initialize customer details
   const [customer, setCustomer] = useState<CustomerDetails>(() => {
     if (editingQuotation) {
@@ -55,8 +67,10 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
     const kitchenCatalog = catalog.rooms.find((r) => r.name.toLowerCase() === 'kitchen') || catalog.rooms[0];
     const initialItem = kitchenCatalog?.categories[0]?.subCategories[0];
     const area = 30;
-    const rate = initialItem?.rate || 1950;
-    const base = calculateBasePrice(rate, area);
+    const sellingRate = initialItem?.rate || 1950;
+    const baseRate = userRole === 'admin' ? (initialItem?.baseRate ?? (catalog.globalBaseRate || sellingRate)) : 0;
+    const base = userRole === 'admin' ? calculateBasePrice(baseRate, area) : 0;
+    const selling = calculateBasePrice(sellingRate, area);
 
     return [
       {
@@ -73,12 +87,13 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
                 subCategoryId: initialItem.id,
                 subCategoryName: initialItem.name,
                 pricingType: initialItem.pricingType || 'fixed',
-                ratePerSqFt: rate,
+                ratePerSqFt: baseRate,
+                sellingRatePerSqFt: sellingRate,
                 height: 6,
                 width: 5,
                 area: area,
                 basePrice: base,
-                finalPrice: base + 3000, // sample prefilled quoted price
+                finalPrice: selling,
                 notes: initialItem.description || 'BWR grade marine carcass with seamless edge banding',
               },
             ]
@@ -87,15 +102,20 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
     ];
   });
 
-  const [gstEnabled, setGstEnabled] = useState<boolean>(false);
+  const [gstEnabled, setGstEnabled] = useState<boolean>(
+    Boolean(editingQuotation?.summary.taxPercent)
+  );
+  const [discountPercent, setDiscountPercent] = useState<number>(
+    editingQuotation?.summary.discountPercent || 0
+  );
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [notification, setNotification] = useState<string | null>(null);
 
   // Calculate summary dynamically
   const summary: QuotationSummary = recalculateQuotationSummary(
     rooms,
-    0,
-    gstEnabled ? 18 : 0
+    discountPercent,
+    gstEnabled ? defaultGstPercent : 0
   );
 
   const showToast = (msg: string) => {
@@ -175,6 +195,8 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
       summary,
       status,
       validityDays: 15,
+      createdBy: editingQuotation?.createdBy,
+      createdByName: editingQuotation?.createdByName,
       createdAt: editingQuotation ? editingQuotation.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -222,7 +244,11 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
           <div className="flex items-center gap-2 text-xs text-amber-900">
             <AlertCircle className="w-4 h-4 text-amber-700" />
             <span>
-              Editing existing proposal: <strong>{editingQuotation.referenceNumber}</strong> ({editingQuotation.customer.customerName})
+              {isLockedForUser
+                ? `Locked proposal (${editingQuotation.status}): `
+                : 'Editing existing proposal: '}
+              <strong>{editingQuotation.referenceNumber}</strong> ({editingQuotation.customer.customerName})
+              {isLockedForUser && ' — Sent/closed quotations can only be modified by an administrator.'}
             </span>
           </div>
           {onCancelEdit && (
@@ -230,7 +256,7 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
               onClick={onCancelEdit}
               className="text-xs text-amber-900 font-semibold underline underline-offset-4"
             >
-              Cancel Edit
+              {isLockedForUser ? 'Back to History' : 'Cancel Edit'}
             </button>
           )}
         </div>
@@ -260,26 +286,28 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
           </div>
 
           {/* Add Room to Quote Dropdown + Button */}
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <select
-              value={selectedCatalogRoomId}
-              onChange={(e) => setSelectedCatalogRoomId(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-stone-border bg-white text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-brand-900"
-            >
-              {catalog.rooms.map((cr) => (
-                <option key={cr.id} value={cr.id}>
-                  {cr.name}
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={handleAddRoom}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition"
-            >
-              <Plus className="w-3.5 h-3.5 text-accent-gold" />
-              <span>Add Room</span>
-            </button>
-          </div>
+          {!isLockedForUser && (
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <select
+                value={selectedCatalogRoomId}
+                onChange={(e) => setSelectedCatalogRoomId(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-stone-border bg-white text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-brand-900"
+              >
+                {catalog.rooms.map((cr) => (
+                  <option key={cr.id} value={cr.id}>
+                    {cr.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={handleAddRoom}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition"
+              >
+                <Plus className="w-3.5 h-3.5 text-accent-gold" />
+                <span>Add Room</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Room Cards List */}
@@ -291,6 +319,8 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
               roomIndex={index}
               catalogRooms={catalog.rooms}
               globalBaseRate={catalog.globalBaseRate}
+              userRole={userRole}
+              readOnly={isLockedForUser}
               onUpdateRoom={(updated) => handleUpdateRoom(index, updated)}
               onRemoveRoom={() => handleRemoveRoom(index)}
             />
@@ -306,6 +336,12 @@ export const CreateQuotation: React.FC<CreateQuotationProps> = ({
         onGenerate={handleGenerate}
         gstEnabled={gstEnabled}
         onToggleGst={setGstEnabled}
+        gstPercent={defaultGstPercent}
+        userRole={userRole}
+        discountPercent={discountPercent}
+        maxDiscountPercent={maxUserDiscountPercent}
+        onDiscountChange={setDiscountPercent}
+        readOnly={isLockedForUser}
       />
     </div>
   );

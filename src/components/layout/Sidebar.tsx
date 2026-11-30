@@ -19,6 +19,7 @@ interface SidebarProps {
   quotationCount?: number;
   draftCount?: number;
   tagline?: string;
+  userRole?: 'admin' | 'user';
   userEmail?: string | null;
   onSignOut?: () => void;
 }
@@ -28,16 +29,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   draftCount = 0,
   tagline,
+  userRole = 'admin',
   userEmail,
   onSignOut,
 }) => {
-  const navItems = [
+  const allNavItems = [
     {
       id: 'dashboard' as NavTab,
       label: 'Dashboard',
       icon: LayoutDashboard,
       badge: null,
-      desc: 'Overview & metrics'
+      desc: 'Overview & metrics',
+      adminOnly: true,
     },
     {
       id: 'create' as NavTab,
@@ -45,7 +48,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: FilePlus2,
       badge: 'New',
       badgeColor: 'bg-accent-gold/20 text-amber-900 border border-accent-gold/30',
-      desc: 'Calculate & generate'
+      desc: 'Calculate & generate',
+      adminOnly: false,
     },
     {
       id: 'history' as NavTab,
@@ -53,7 +57,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: FileText,
       badge: draftCount > 0 ? `${draftCount} drafts` : null,
       badgeColor: 'bg-amber-100 text-amber-800',
-      desc: 'Archive & proposals'
+      desc: 'Archive & proposals',
+      adminOnly: false,
     },
     {
       id: 'pricing' as NavTab,
@@ -61,16 +66,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Layers,
       badge: 'Admin',
       badgeColor: 'bg-brand-100 text-brand-900',
-      desc: 'Room & rate catalog'
+      desc: 'Room & rate catalog',
+      adminOnly: true,
     },
     {
       id: 'settings' as NavTab,
       label: 'Settings',
       icon: SlidersHorizontal,
       badge: null,
-      desc: 'Studio terms & info'
+      desc: 'Studio terms & info',
+      adminOnly: true,
     },
   ];
+
+  const navItems = userRole === 'admin'
+    ? allNavItems
+    : allNavItems.filter((item) => !item.adminOnly);
 
   return (
     <aside className="no-print w-64 lg:w-72 bg-brand-950 text-slate-200 flex flex-col shrink-0 min-h-screen border-r border-brand-900/60 transition-all select-none">

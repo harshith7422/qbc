@@ -30,13 +30,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       } else {
         const res = await authService.signUp(email, password, fullName);
         if (res.session) {
-          onLoginSuccess();
-        } else {
-          setInfoMessage(
-            'Account created! Please check your email to confirm your address, then sign in.'
-          );
-          setMode('signin');
+          // Sign out immediately if account starts inactive pending admin approval
+          const profile = res.user ? await authService.fetchProfile(res.user.id) : null;
+          if (profile && profile.is_active) {
+            onLoginSuccess();
+            return;
+          }
+          await authService.signOut();
         }
+        setInfoMessage('Account created, waiting for admin approval.');
+        setPassword('');
+        setMode('signin');
       }
     } catch (err: any) {
       setError(err?.message || 'Authentication failed. Please check your credentials.');
@@ -51,12 +55,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <div className="flex flex-col items-center text-center space-y-2 pb-4 border-b border-stone-border/70">
           <Logo size="md" variant="dark" tagline="Interior Design & Turnkey Solutions" />
           <h1 className="text-lg font-bold font-serif text-brand-950 pt-2">
-            {mode === 'signin' ? 'Sign in to Studio Portal' : 'Create Client Account'}
+            {mode === 'signin' ? 'Sign in to Studio Portal' : 'Create Staff Account'}
           </h1>
           <p className="text-xs text-slate-500">
             {mode === 'signin'
-              ? 'Access your BlueCraft workspace or client quotation portal.'
-              : 'Register with your project email to view your interior proposals.'}
+              ? 'Sign in with your BlueCraft Studio credentials.'
+              : 'Register a staff account to create customer quotations.'}
           </p>
         </div>
 
@@ -167,7 +171,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               }}
               className="text-brand-900 font-semibold hover:underline"
             >
-              Client account? Register here
+              Need an account? Register here
             </button>
           ) : (
             <button
