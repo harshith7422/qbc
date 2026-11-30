@@ -6,7 +6,8 @@ import {
   Layers, 
   SlidersHorizontal,
   ChevronRight,
-  Sparkles
+  Sparkles,
+  LogOut
 } from 'lucide-react';
 import { Logo } from '../common/Logo';
 
@@ -18,6 +19,8 @@ interface SidebarProps {
   quotationCount?: number;
   draftCount?: number;
   tagline?: string;
+  userEmail?: string | null;
+  onSignOut?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -25,6 +28,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   draftCount = 0,
   tagline,
+  userEmail,
+  onSignOut,
 }) => {
   const navItems = [
     {
@@ -153,10 +158,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </p>
       </div>
 
-      {/* Studio Location Footer */}
-      <div className="p-4 border-t border-brand-900/80 text-[11px] text-slate-300">
-        <div className="font-medium text-slate-200">HSR Layout Studio</div>
-        <div className="text-[10px] text-slate-400">Bengaluru, Karnataka</div>
+      {/* Studio Location Footer & Sign Out */}
+      <div className="p-4 border-t border-brand-900/80 text-[11px] text-slate-300 space-y-2.5">
+        <div>
+          <div className="font-medium text-slate-200">HSR Layout Studio</div>
+          <div className="text-[10px] text-slate-400">Bengaluru, Karnataka</div>
+        </div>
+        {userEmail && onSignOut && (
+          <div className="pt-2 border-t border-brand-900/60 flex items-center justify-between gap-2">
+            <span className="text-[10px] text-slate-400 truncate" title={userEmail}>
+              {userEmail}
+            </span>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-brand-900 hover:bg-brand-800 text-slate-200 text-[10px] font-semibold transition shrink-0"
+              title="Sign Out"
+            >
+              <LogOut className="w-3 h-3 text-accent-gold" />
+              <span>Logout</span>
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );

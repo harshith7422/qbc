@@ -81,7 +81,7 @@ export const Settings: React.FC<SettingsProps> = ({
       if (quoteSuccess && catalogSuccess && settingsSuccess) {
         setCloudMessage('✅ All quotations, pricing catalog & settings synced to Supabase!');
       } else {
-        setCloudMessage('Notice: Cloud push attempted. If tables are not created yet, run supabase_setup.sql in your Supabase SQL Editor.');
+        setCloudMessage('Notice: Cloud push attempted. Ensure migrations 001–007 have been run in Supabase SQL Editor and you are signed in as Admin.');
       }
     } catch (e: any) {
       setCloudMessage('Sync notice: ' + (e?.message || 'Check database tables'));
@@ -714,17 +714,15 @@ export const Settings: React.FC<SettingsProps> = ({
 
           <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2 text-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-slate-600">
-              <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Project ID:</span>
-              <span className="font-mono font-bold text-brand-950">xaeicuiqztezqnylkist</span>
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-slate-600">
               <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Endpoint URL:</span>
-              <span className="font-mono text-slate-700 text-[11px]">https://xaeicuiqztezqnylkist.supabase.co</span>
+              <span className="font-mono text-slate-700 text-[11px]">
+                {import.meta.env.VITE_SUPABASE_URL || 'Not configured'}
+              </span>
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-slate-600">
               <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Auth Status:</span>
               <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Client Publishable Key Configured
+                <CheckCircle2 className="w-3.5 h-3.5" /> Anon Key Configured via Env
               </span>
             </div>
           </div>
