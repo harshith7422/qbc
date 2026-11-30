@@ -43,8 +43,8 @@ export const quotationService = {
     target.status = status;
     target.updatedAt = new Date().toISOString();
     storageService.set('QUOTATIONS', list);
-    // Background cloud sync to Supabase
-    supabaseService.upsertQuotation(target).catch(() => {});
+    // Background cloud sync to normalized quotations table
+    supabaseService.updateQuotationStatus(id, status).catch(() => {});
     return target;
   },
 
