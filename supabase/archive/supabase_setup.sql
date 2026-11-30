@@ -1,9 +1,9 @@
 -- ============================================================
 -- BlueCraft Studio - Supabase Database Schema
--- Project ID: xaeicuiqztezqnylkist
+-- Project ID: <your-supabase-project-id>
 --
 -- Instructions:
--- 1. Go to your Supabase Dashboard: https://supabase.com/dashboard/project/xaeicuiqztezqnylkist
+-- 1. Go to your Supabase Dashboard: https://supabase.com/dashboard/project/<your-supabase-project-id>
 -- 2. Open the "SQL Editor" from the left sidebar
 -- 3. Paste this script and click "Run"
 -- ============================================================
