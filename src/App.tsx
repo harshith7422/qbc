@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
-import { Session } from '@supabase/supabase-js';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { Sidebar, NavTab } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginPage } from './pages/LoginPage';
@@ -42,6 +42,9 @@ export const App: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
+  const initialAuthResolvedRef = useRef<boolean>(false);
+  const lastSyncedProfileKeyRef = useRef<string | null>(null);
 
   // Navigation State
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
@@ -57,18 +60,27 @@ export const App: React.FC = () => {
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
 
   const loadProfileForSession = useCallback(async (activeSession: Session | null) => {
-    if (!activeSession?.user) {
+    const nextUserId = activeSession?.user?.id ?? null;
+
+    if (!nextUserId) {
+      activeUserIdRef.current = null;
+      lastSyncedProfileKeyRef.current = null;
       setProfile(null);
       setAuthLoading(false);
+      initialAuthResolvedRef.current = true;
       return;
     }
 
-    const userProfile = await authService.fetchProfile(activeSession.user.id);
+    activeUserIdRef.current = nextUserId;
+    const userProfile = await authService.fetchProfile(nextUserId);
     setProfile(userProfile);
     if (userProfile && userProfile.role !== 'admin') {
-      setCurrentTab('create');
+      setCurrentTab((prev) =>
+        prev === 'dashboard' || prev === 'pricing' || prev === 'settings' ? 'create' : prev
+      );
     }
     setAuthLoading(false);
+    initialAuthResolvedRef.current = true;
   }, []);
 
   // 1. Initialize Auth Session & Listen for Auth Changes
@@ -77,21 +89,48 @@ export const App: React.FC = () => {
 
     authService.getSession().then((initialSession) => {
       if (!isMounted) return;
+      const initialUserId = initialSession?.user?.id ?? null;
+      if (initialUserId && initialUserId === activeUserIdRef.current) return;
       setSession(initialSession);
       loadProfileForSession(initialSession);
     });
 
-    const subscription = authService.onAuthStateChange((nextSession) => {
-      if (!isMounted) return;
-      setSession(nextSession);
-      if (nextSession?.user) {
-        setAuthLoading(true);
+    const subscription = authService.onAuthStateChange(
+      (event: AuthChangeEvent, nextSession: Session | null) => {
+        if (!isMounted) return;
+
+        // Never reload profile or remount UI on background token refresh
+        if (event === 'TOKEN_REFRESHED') {
+          return;
+        }
+
+        if (event === 'SIGNED_OUT') {
+          activeUserIdRef.current = null;
+          lastSyncedProfileKeyRef.current = null;
+          setSession(null);
+          setProfile(null);
+          setActiveQuotation(null);
+          setEditingQuotation(null);
+          setAuthLoading(false);
+          return;
+        }
+
+        const nextUserId = nextSession?.user?.id ?? null;
+
+        // Treat repeat SIGNED_IN / INITIAL_SESSION events for the same user (e.g. tab focus) as no-ops
+        if (nextUserId && nextUserId === activeUserIdRef.current) {
+          return;
+        }
+
+        // Only show full-screen loader during initial boot, never on subsequent auth events
+        if (!initialAuthResolvedRef.current) {
+          setAuthLoading(true);
+        }
+
+        setSession(nextSession);
         loadProfileForSession(nextSession);
-      } else {
-        setProfile(null);
-        setAuthLoading(false);
       }
-    });
+    );
 
     return () => {
       isMounted = false;
@@ -99,9 +138,18 @@ export const App: React.FC = () => {
     };
   }, [loadProfileForSession]);
 
-  // 2. Sync Supabase Data according to Authenticated Role
+  // 2. Sync Supabase Data according to Authenticated Role (primitive deps only)
+  const sessionUserId = session?.user?.id ?? null;
+  const profileId = profile?.id ?? null;
+  const profileRole = profile?.role ?? null;
+  const profileIsActive = profile?.is_active ?? false;
+
   useEffect(() => {
-    if (!session || !profile || !profile.is_active) return;
+    if (!sessionUserId || !profileId || !profileRole || !profileIsActive) return;
+
+    const syncKey = `${sessionUserId}:${profileId}:${profileRole}:${profileIsActive}`;
+    if (lastSyncedProfileKeyRef.current === syncKey) return;
+    lastSyncedProfileKeyRef.current = syncKey;
 
     let isMounted = true;
 
@@ -162,7 +210,7 @@ export const App: React.FC = () => {
       }
     };
 
-    if (profile.role === 'admin') {
+    if (profileRole === 'admin') {
       syncAdmin();
     } else {
       syncStaffUser();
@@ -171,10 +219,12 @@ export const App: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [session, profile]);
+  }, [sessionUserId, profileId, profileRole, profileIsActive]);
 
   const handleSignOut = async () => {
     await authService.signOut();
+    activeUserIdRef.current = null;
+    lastSyncedProfileKeyRef.current = null;
     setSession(null);
     setProfile(null);
     setActiveQuotation(null);
@@ -195,6 +245,8 @@ export const App: React.FC = () => {
       <LoginPage
         onLoginSuccess={() => {
           authService.getSession().then((s) => {
+            const nextUserId = s?.user?.id ?? null;
+            if (nextUserId && nextUserId === activeUserIdRef.current) return;
             setSession(s);
             loadProfileForSession(s);
           });

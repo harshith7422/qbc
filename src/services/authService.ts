@@ -1,4 +1,4 @@
-import { Session, User } from '@supabase/supabase-js';
+import { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { Database, UserRole } from '../types/database';
 
@@ -71,12 +71,14 @@ export const authService = {
     await supabase.auth.signOut();
   },
 
-  onAuthStateChange(callback: (session: Session | null) => void) {
+  onAuthStateChange(
+    callback: (event: AuthChangeEvent, session: Session | null) => void
+  ) {
     if (!supabase) {
       return { unsubscribe: () => {} };
     }
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      callback(session);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      callback(event, session);
     });
     return data.subscription;
   },
