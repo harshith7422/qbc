@@ -250,16 +250,18 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                         </div>
                       )}
                       <div className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                          {formatINR(displayUnitRate)}/sq.ft ×
-                        </span>
+                        {userRole === 'admin' && (
+                          <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                            {formatINR(displayUnitRate)}/sq.ft ×
+                          </span>
+                        )}
                         
                         <div className="inline-flex items-center gap-1 bg-stone-100/90 px-2 py-0.5 rounded-lg border border-stone-200">
                           <span className="text-[10px] font-semibold text-slate-500">H:</span>
                           <input
                             type="number"
-                            min="0.1"
-                            step="0.5"
+                            min="0.01"
+                            step="any"
                             placeholder="H"
                             disabled={readOnly}
                             value={item.height ?? ''}
@@ -277,8 +279,8 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                           <span className="text-[10px] font-semibold text-slate-500">W:</span>
                           <input
                             type="number"
-                            min="0.1"
-                            step="0.5"
+                            min="0.01"
+                            step="any"
                             placeholder="W"
                             disabled={readOnly}
                             value={item.width ?? ''}
@@ -295,8 +297,8 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 
                           <input
                             type="number"
-                            min="0.1"
-                            step="0.5"
+                            min="0.01"
+                            step="any"
                             disabled={readOnly}
                             value={item.area}
                             onChange={(e) => handleItemAreaChange(item.id, Number(e.target.value))}
@@ -328,7 +330,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                           <input
                             type="number"
                             min="0"
-                            step="100"
+                            step="any"
                             value={item.finalPrice}
                             onChange={(e) =>
                               handleItemFinalPriceChange(item.id, Number(e.target.value))

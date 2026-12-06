@@ -201,7 +201,7 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
             >
               {currentCategory?.subCategories.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} (₹{s.rate}/sq.ft)
+                  {userRole === 'admin' ? `${s.name} (₹${s.rate}/sq.ft)` : s.name}
                 </option>
               ))}
             </select>
@@ -226,8 +226,8 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                   </div>
                   <input
                     type="number"
-                    min="0.1"
-                    step="0.5"
+                    min="0.01"
+                    step="any"
                     placeholder="e.g. 6"
                     value={height ?? ''}
                     onChange={(e) => handleHeightChange(e.target.value === '' ? undefined : Number(e.target.value))}
@@ -241,8 +241,8 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                   </div>
                   <input
                     type="number"
-                    min="0.1"
-                    step="0.5"
+                    min="0.01"
+                    step="any"
                     placeholder="e.g. 5"
                     value={width ?? ''}
                     onChange={(e) => handleWidthChange(e.target.value === '' ? undefined : Number(e.target.value))}
@@ -252,7 +252,11 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-stone-200">
+            <div
+              className={`grid ${
+                userRole === 'admin' ? 'grid-cols-2' : 'grid-cols-1'
+              } gap-3 pt-2.5 border-t border-stone-200`}
+            >
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
                   Total Area (Sq.Ft)
@@ -260,10 +264,11 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                 <div className="relative">
                   <input
                     type="number"
-                    min="0.1"
-                    step="0.5"
-                    value={itemArea}
-                    onChange={(e) => handleAreaChange(Math.max(0.1, Number(e.target.value)))}
+                    min="0.01"
+                    step="any"
+                    value={itemArea || ''}
+                    onChange={(e) => handleAreaChange(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
+                    required
                     className="w-full pl-3 pr-11 py-1.5 rounded-lg border border-stone-border bg-white text-sm font-bold font-mono text-brand-950 focus:outline-none focus:ring-1 focus:ring-brand-900"
                   />
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-medium">
@@ -281,7 +286,7 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                 )}
               </div>
 
-              {userRole === 'admin' ? (
+              {userRole === 'admin' && (
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1 flex items-center gap-1">
                     <Calculator className="w-3 h-3 text-accent-gold" />
@@ -292,19 +297,6 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                   </div>
                   <span className="text-[10px] text-slate-500 block mt-1">
                     {formatINR(effectiveBaseRate)} × {itemArea} sq.ft
-                  </span>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1 flex items-center gap-1">
-                    <Calculator className="w-3 h-3 text-accent-gold" />
-                    Selling Rate
-                  </label>
-                  <div className="px-3 py-1.5 rounded-lg bg-stone-200/60 font-mono font-bold text-slate-700 text-sm">
-                    {formatINR(effectiveSellingRate)}/sq.ft
-                  </div>
-                  <span className="text-[10px] text-slate-500 block mt-1">
-                    {formatINR(effectiveSellingRate)} × {itemArea} sq.ft
                   </span>
                 </div>
               )}
@@ -328,7 +320,7 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
               <input
                 type="number"
                 min="0"
-                step="500"
+                step="any"
                 value={finalPrice}
                 readOnly={userRole !== 'admin'}
                 onChange={(e) => {
