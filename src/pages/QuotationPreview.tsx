@@ -1,9 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import { Quotation, QuotationLineItem } from '../types/quotation';
+import { Quotation, QuotationLineItem, QuotationStatus } from '../types/quotation';
+import { UserRole } from '../types/database';
 import { CompanySettings } from '../types/settings';
 import { Logo } from '../components/common/Logo';
 import { formatINR, numberToWordsINR } from '../utils/formatCurrency';
 import { exportElementToPdf } from '../utils/pdfExport';
+import {
+  getAllowedStatusOptions,
+  isStatusFinalForRole,
+  STATUS_LABELS,
+} from '../utils/quotationStatus';
 import { pricingService } from '../services/pricingService';
 import { 
   Printer, 
@@ -24,16 +30,20 @@ import {
 interface QuotationPreviewProps {
   quotation: Quotation;
   settings: CompanySettings;
+  userRole?: UserRole;
   onBackToEdit: () => void;
   onSaveQuotation: (quotation: Quotation) => void;
+  onUpdateStatus?: (id: string, status: QuotationStatus) => void;
   onGoToHistory: () => void;
 }
 
 export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
   quotation,
   settings,
+  userRole = 'admin',
   onBackToEdit,
   onSaveQuotation,
+  onUpdateStatus,
   onGoToHistory,
 }) => {
   const [isExporting, setIsExporting] = useState(false);
@@ -84,13 +94,23 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
   };
 
   const handleSave = () => {
+    const nextStatus: QuotationStatus =
+      quotation.status === 'draft' ? 'generated' : quotation.status;
     onSaveQuotation({
       ...quotation,
-      status: 'generated',
+      status: nextStatus,
     });
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
   };
+
+  const isCloudSyncedQuotation = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    quotation.id
+  );
+  const isEditLockedForStaff =
+    userRole !== 'admin' && ['sent', 'accepted', 'rejected'].includes(quotation.status);
+  const isStatusFinal = isStatusFinalForRole(quotation.status, userRole);
+  const allowedStatusOptions = getAllowedStatusOptions(quotation.status, userRole);
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-20">
@@ -114,26 +134,55 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
 
         {/* Right Actions */}
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          <button
-            onClick={handleSave}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition border ${
-              saveSuccess
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-white hover:bg-stone-100 text-slate-700 border-stone-border'
-            }`}
-          >
-            {saveSuccess ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>Saved!</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-3.5 h-3.5 text-slate-500" />
-                <span>Save Quotation</span>
-              </>
-            )}
-          </button>
+          {onUpdateStatus && isCloudSyncedQuotation && (
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400">Status</span>
+              <select
+                value={quotation.status}
+                disabled={isStatusFinal}
+                onChange={(e) =>
+                  onUpdateStatus(quotation.id, e.target.value as QuotationStatus)
+                }
+                title={
+                  isStatusFinal
+                    ? 'Final status; contact an admin to change status'
+                    : 'Update quotation status'
+                }
+                className={`px-3 py-2 rounded-xl border border-stone-border bg-white text-xs font-semibold text-brand-950 capitalize focus:outline-none focus:ring-1 focus:ring-brand-900 ${
+                  isStatusFinal ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+                }`}
+              >
+                {allowedStatusOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {STATUS_LABELS[opt]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {!isEditLockedForStaff && (
+            <button
+              onClick={handleSave}
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition border ${
+                saveSuccess
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white hover:bg-stone-100 text-slate-700 border-stone-border'
+              }`}
+            >
+              {saveSuccess ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Saved!</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Save Quotation</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             onClick={handlePrint}
@@ -208,6 +257,12 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({
                 <span className="text-slate-400">Status:</span>
                 <span className="font-semibold capitalize text-brand-900">{quotation.status}</span>
               </div>
+              {quotation.createdByName && (
+                <div className="flex justify-between sm:justify-end gap-2">
+                  <span className="text-slate-400">Generated by:</span>
+                  <span className="font-semibold text-brand-950">{quotation.createdByName}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

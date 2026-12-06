@@ -3,14 +3,17 @@ import { IndianRupee, Check, Save, Info } from 'lucide-react';
 
 interface GlobalRateCardProps {
   currentRate: number;
-  onSaveRate: (newRate: number) => void;
+  currentSellingRate?: number;
+  onSaveRate: (newRate: number, newSellingRate?: number) => void;
 }
 
 export const GlobalRateCard: React.FC<GlobalRateCardProps> = ({
   currentRate,
+  currentSellingRate = 1800,
   onSaveRate,
 }) => {
   const [rateInput, setRateInput] = useState<number>(currentRate);
+  const [sellingInput, setSellingInput] = useState<number>(currentSellingRate);
   const [isSaved, setIsSaved] = useState<boolean>(false);
 
   // Sync if parent updates
@@ -18,8 +21,12 @@ export const GlobalRateCard: React.FC<GlobalRateCardProps> = ({
     setRateInput(currentRate);
   }, [currentRate]);
 
+  React.useEffect(() => {
+    setSellingInput(currentSellingRate);
+  }, [currentSellingRate]);
+
   const handleSave = () => {
-    onSaveRate(rateInput);
+    onSaveRate(rateInput, sellingInput);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2500);
   };
@@ -40,28 +47,56 @@ export const GlobalRateCard: React.FC<GlobalRateCardProps> = ({
         </div>
 
         {/* Input & Action */}
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">
-              ₹
-            </span>
-            <input
-              type="number"
-              min="100"
-              step="50"
-              value={rateInput}
-              onChange={(e) => setRateInput(Math.max(0, Number(e.target.value)))}
-              className="w-36 pl-8 pr-3 py-2.5 rounded-xl border border-stone-border bg-stone-warm/50 text-brand-950 font-bold font-mono text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-900/20 focus:border-brand-900 transition"
-              placeholder="1500"
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-medium pointer-events-none">
-              /sq.ft
-            </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Base Cost (Admin Only)
+            </div>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">
+                ₹
+              </span>
+              <input
+                type="number"
+                min="100"
+                step="50"
+                value={rateInput}
+                onChange={(e) => setRateInput(Math.max(0, Number(e.target.value)))}
+                className="w-36 pl-8 pr-3 py-2.5 rounded-xl border border-stone-border bg-stone-warm/50 text-brand-950 font-bold font-mono text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-900/20 focus:border-brand-900 transition"
+                placeholder="1500"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-medium pointer-events-none">
+                /sq.ft
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
+              Variable Selling Rate
+            </div>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">
+                ₹
+              </span>
+              <input
+                type="number"
+                min="100"
+                step="50"
+                value={sellingInput}
+                onChange={(e) => setSellingInput(Math.max(0, Number(e.target.value)))}
+                className="w-36 pl-8 pr-3 py-2.5 rounded-xl border border-stone-border bg-stone-warm/50 text-brand-950 font-bold font-mono text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-900/20 focus:border-brand-900 transition"
+                placeholder="1800"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-medium pointer-events-none">
+                /sq.ft
+              </span>
+            </div>
           </div>
 
           <button
             onClick={handleSave}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 shadow-sm ${
+            className={`mt-4 flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 shadow-sm ${
               isSaved
                 ? 'bg-emerald-600 text-white shadow-emerald-600/20'
                 : 'bg-brand-900 hover:bg-brand-800 text-white'

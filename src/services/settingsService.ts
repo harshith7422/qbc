@@ -30,6 +30,7 @@ export const settingsService = {
 
   resetToDefault(): CompanySettings {
     storageService.set('SETTINGS', DEFAULT_SETTINGS);
+    supabaseService.saveSettings(DEFAULT_SETTINGS).catch(() => {});
     return DEFAULT_SETTINGS;
   }
 };

@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: CompanySettings = {
   defaultValidityDays: 15,
   defaultGstPercent: 18,
   enableGstByDefault: false,
+  maxUserDiscountPercent: 10,
   materialSpecifications: [
     { description: 'BWP Plywood', spec: 'BWP 710 grade,Calibrated Zero Emission,16 MM Calibrated ply', brand: 'Century Club Prime' },
     { description: 'MR Plywood', spec: 'MR 303 grade,Calibrated Zero Emission,16MM Calibrated ply', brand: 'Calibrated' },

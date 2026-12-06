@@ -11,6 +11,7 @@ interface AddItemModalProps {
   roomCatalog: RoomCatalog | undefined;
   roomArea?: number;
   globalBaseRate: number;
+  userRole?: 'admin' | 'user';
   onAddItem: (item: QuotationLineItem) => void;
 }
 
@@ -20,6 +21,7 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
   roomCatalog,
   roomArea,
   globalBaseRate,
+  userRole = 'admin',
   onAddItem,
 }) => {
   const categories = roomCatalog?.categories || [];
@@ -88,18 +90,23 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
     setIsFinalPriceManuallyChanged(false);
   };
 
-  // Determine rate directly from finish rate
-  const effectiveRate = currentSubCategory?.rate || 0;
+  // Selling rate from catalog & internal base rate (admin only)
+  const effectiveSellingRate = currentSubCategory?.rate || 0;
+  const effectiveBaseRate =
+    userRole === 'admin'
+      ? (currentSubCategory?.baseRate ?? (globalBaseRate || effectiveSellingRate))
+      : 0;
 
-  // Calculate Base Price
-  const calculatedBasePrice = calculateBasePrice(effectiveRate, itemArea);
+  const calculatedBasePrice =
+    userRole === 'admin' ? calculateBasePrice(effectiveBaseRate, itemArea) : 0;
+  const calculatedSellingPrice = calculateBasePrice(effectiveSellingRate, itemArea);
 
-  // Auto-sync final price if employee hasn't manually overridden it
+  // Auto-sync final price if not manually overridden (or always for staff user)
   useEffect(() => {
-    if (!isFinalPriceManuallyChanged) {
-      setFinalPrice(calculatedBasePrice);
+    if (userRole !== 'admin' || !isFinalPriceManuallyChanged) {
+      setFinalPrice(calculatedSellingPrice);
     }
-  }, [calculatedBasePrice, isFinalPriceManuallyChanged]);
+  }, [calculatedSellingPrice, isFinalPriceManuallyChanged, userRole]);
 
   if (!isOpen || !roomCatalog) return null;
 
@@ -117,12 +124,16 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
       subCategoryId: currentSubCategory.id,
       subCategoryName: currentSubCategory.name,
       pricingType: currentSubCategory.pricingType || 'fixed',
-      ratePerSqFt: effectiveRate,
+      ratePerSqFt: effectiveBaseRate,
+      sellingRatePerSqFt: effectiveSellingRate,
       height: height,
       width: width,
       area: itemArea,
       basePrice: calculatedBasePrice,
-      finalPrice: Number(finalPrice) || calculatedBasePrice,
+      finalPrice:
+        userRole === 'admin'
+          ? Number(finalPrice) || calculatedSellingPrice
+          : calculatedSellingPrice,
       notes: notes.trim() || currentSubCategory.description || undefined,
       description: currentSubCategory.description || notes.trim() || undefined,
     };
@@ -190,7 +201,7 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
             >
               {currentCategory?.subCategories.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} (₹{s.rate}/sq.ft)
+                  {userRole === 'admin' ? `${s.name} (₹${s.rate}/sq.ft)` : s.name}
                 </option>
               ))}
             </select>
@@ -215,8 +226,8 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                   </div>
                   <input
                     type="number"
-                    min="0.1"
-                    step="0.5"
+                    min="0.01"
+                    step="any"
                     placeholder="e.g. 6"
                     value={height ?? ''}
                     onChange={(e) => handleHeightChange(e.target.value === '' ? undefined : Number(e.target.value))}
@@ -230,8 +241,8 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                   </div>
                   <input
                     type="number"
-                    min="0.1"
-                    step="0.5"
+                    min="0.01"
+                    step="any"
                     placeholder="e.g. 5"
                     value={width ?? ''}
                     onChange={(e) => handleWidthChange(e.target.value === '' ? undefined : Number(e.target.value))}
@@ -241,7 +252,11 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-stone-200">
+            <div
+              className={`grid ${
+                userRole === 'admin' ? 'grid-cols-2' : 'grid-cols-1'
+              } gap-3 pt-2.5 border-t border-stone-200`}
+            >
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
                   Total Area (Sq.Ft)
@@ -249,10 +264,11 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                 <div className="relative">
                   <input
                     type="number"
-                    min="0.1"
-                    step="0.5"
-                    value={itemArea}
-                    onChange={(e) => handleAreaChange(Math.max(0.1, Number(e.target.value)))}
+                    min="0.01"
+                    step="any"
+                    value={itemArea || ''}
+                    onChange={(e) => handleAreaChange(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
+                    required
                     className="w-full pl-3 pr-11 py-1.5 rounded-lg border border-stone-border bg-white text-sm font-bold font-mono text-brand-950 focus:outline-none focus:ring-1 focus:ring-brand-900"
                   />
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-medium">
@@ -270,29 +286,31 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1 flex items-center gap-1">
-                  <Calculator className="w-3 h-3 text-accent-gold" />
-                  Base Price (Internal)
-                </label>
-                <div className="px-3 py-1.5 rounded-lg bg-stone-200/60 font-mono font-bold text-slate-700 text-sm">
-                  {formatINR(calculatedBasePrice)}
+              {userRole === 'admin' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1 flex items-center gap-1">
+                    <Calculator className="w-3 h-3 text-accent-gold" />
+                    Base Price (Internal)
+                  </label>
+                  <div className="px-3 py-1.5 rounded-lg bg-stone-200/60 font-mono font-bold text-slate-700 text-sm">
+                    {formatINR(calculatedBasePrice)}
+                  </div>
+                  <span className="text-[10px] text-slate-500 block mt-1">
+                    {formatINR(effectiveBaseRate)} × {itemArea} sq.ft
+                  </span>
                 </div>
-                <span className="text-[10px] text-slate-500 block mt-1">
-                  {formatINR(effectiveRate)} × {itemArea} sq.ft
-                </span>
-              </div>
+              )}
             </div>
           </div>
 
-          {/* Column 4: Final Quoted Price (Manually Editable) */}
+          {/* Column 4: Final Quoted Price */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-brand-950 uppercase tracking-wide">
                 Final Quoted Price (₹) <span className="text-rose-500">*</span>
               </label>
               <span className="text-[11px] text-emerald-700 font-medium">
-                Customer Facing Amount
+                {userRole === 'admin' ? 'Customer Facing Amount' : 'Auto-Calculated from Catalog'}
               </span>
             </div>
             <div className="relative">
@@ -302,20 +320,28 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
               <input
                 type="number"
                 min="0"
-                step="500"
+                step="any"
                 value={finalPrice}
+                readOnly={userRole !== 'admin'}
                 onChange={(e) => {
+                  if (userRole !== 'admin') return;
                   setFinalPrice(Number(e.target.value));
                   setIsFinalPriceManuallyChanged(true);
                 }}
                 required
-                className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-brand-800 bg-amber-50/40 text-base font-bold font-mono text-brand-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-900"
+                className={`w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-brand-800 text-base font-bold font-mono text-brand-950 focus:outline-none ${
+                  userRole === 'admin'
+                    ? 'bg-amber-50/40 focus:bg-white focus:ring-2 focus:ring-brand-900'
+                    : 'bg-stone-100 cursor-not-allowed'
+                }`}
               />
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
               <Info className="w-3.5 h-3.5 text-accent-gold shrink-0" />
               <span>
-                Prefilled with base price (₹{calculatedBasePrice.toLocaleString('en-IN')}). Adjust to include labour, hardware, or markup.
+                {userRole === 'admin'
+                  ? `Catalog selling price: ₹${calculatedSellingPrice.toLocaleString('en-IN')}. Adjust for custom labour, hardware, or markup.`
+                  : 'Calculated automatically from active studio catalog rates.'}
               </span>
             </p>
           </div>
