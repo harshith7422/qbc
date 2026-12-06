@@ -17,6 +17,7 @@ DECLARE
   v_sub_id        UUID;
   v_saved_a       public.user_quotations_view%ROWTYPE;
   v_saved_b       public.user_quotations_view%ROWTYPE;
+  v_saved_draft   public.user_quotations_view%ROWTYPE;
   v_cnt           BIGINT;
   v_legacy_qid    UUID;
   v_legacy_rid    UUID;
@@ -324,6 +325,79 @@ BEGIN
       format('Test 10 unexpected error: %s', v_err);
     RAISE NOTICE 'PASS Test 10: Editing sent quotation blocked (%)', v_err;
   END;
+
+  -- TEST 10b (Migration 011): Staff A status transition rules
+  -- 1) sent -> draft must FAIL
+  BEGIN
+    PERFORM public.update_user_quotation_status(v_saved_a.id, 'draft');
+    RAISE EXCEPTION 'FAIL Test 10b-1: Expected error when staff transitions sent -> draft';
+  EXCEPTION WHEN OTHERS THEN
+    v_err := SQLERRM;
+    ASSERT v_err LIKE 'Invalid status transition for staff: sent -> draft%',
+      format('Test 10b-1 unexpected error: %s', v_err);
+    RAISE NOTICE 'PASS Test 10b-1: sent -> draft blocked for staff (%)', v_err;
+  END;
+
+  -- 2) sent -> accepted must SUCCEED
+  v_saved_a := public.update_user_quotation_status(v_saved_a.id, 'accepted');
+  ASSERT v_saved_a.status = 'accepted', 'Test 10b-2 failed: expected status accepted';
+  RAISE NOTICE 'PASS Test 10b-2: Staff A transitioned sent -> accepted';
+
+  -- 3) accepted -> rejected must FAIL for staff (final status, admin only)
+  BEGIN
+    PERFORM public.update_user_quotation_status(v_saved_a.id, 'rejected');
+    RAISE EXCEPTION 'FAIL Test 10b-3: Expected error when staff transitions accepted -> rejected';
+  EXCEPTION WHEN OTHERS THEN
+    v_err := SQLERRM;
+    ASSERT v_err LIKE 'Quotation status accepted is final%',
+      format('Test 10b-3 unexpected error: %s', v_err);
+    RAISE NOTICE 'PASS Test 10b-3: accepted -> rejected blocked for staff (%)', v_err;
+  END;
+
+  -- TEST 10c (Migration 011): Staff cannot jump draft -> accepted (EXPECT ERROR)
+  SELECT * INTO v_saved_draft
+    FROM public.save_user_quotation(jsonb_build_object(
+      'customerName', 'Draft Jump Client',
+      'contactNumber', '+91 90000 00007',
+      'projectName', 'Draft Jump Home',
+      'projectLocation', 'Bengaluru',
+      'rooms', jsonb_build_array(jsonb_build_object(
+        'roomId', v_room_id::text,
+        'roomName', 'Kitchen',
+        'items', jsonb_build_array(jsonb_build_object(
+          'categoryId', v_cat_id::text,
+          'subCategoryId', v_sub_id::text,
+          'height', 5,
+          'width', 4
+        ))
+      ))
+    ));
+  ASSERT v_saved_draft.status = 'draft', 'Test 10c setup must start in draft';
+
+  BEGIN
+    PERFORM public.update_user_quotation_status(v_saved_draft.id, 'accepted');
+    RAISE EXCEPTION 'FAIL Test 10c: Expected error when staff transitions draft -> accepted';
+  EXCEPTION WHEN OTHERS THEN
+    v_err := SQLERRM;
+    ASSERT v_err LIKE 'Invalid status transition for staff: draft -> accepted%',
+      format('Test 10c unexpected error: %s', v_err);
+    RAISE NOTICE 'PASS Test 10c: draft -> accepted blocked for staff (%)', v_err;
+  END;
+
+  RESET ROLE;
+
+  -- TEST 10d (Migration 011): Admin can perform any status transition (EXPECT SUCCESS)
+  PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_admin_id::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+
+  v_saved_a := public.update_user_quotation_status(v_saved_a.id, 'rejected');
+  ASSERT v_saved_a.status = 'rejected', 'Test 10d-1 failed: admin expected accepted -> rejected';
+  v_saved_a := public.update_user_quotation_status(v_saved_a.id, 'draft');
+  ASSERT v_saved_a.status = 'draft', 'Test 10d-2 failed: admin expected rejected -> draft';
+  v_saved_draft := public.update_user_quotation_status(v_saved_draft.id, 'accepted');
+  ASSERT v_saved_draft.status = 'accepted', 'Test 10d-3 failed: admin expected draft -> accepted';
+  RAISE NOTICE 'PASS Test 10d: Admin executed arbitrary status transitions (accepted->rejected->draft, draft->accepted)';
 
   RESET ROLE;
 
