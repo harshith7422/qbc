@@ -2,6 +2,11 @@ import React, { useState, useMemo } from 'react';
 import { Quotation, QuotationStatus } from '../types/quotation';
 import { formatINR } from '../utils/formatCurrency';
 import {
+  getAllowedStatusOptions,
+  isStatusFinalForRole,
+  STATUS_LABELS,
+} from '../utils/quotationStatus';
+import {
   Search,
   Filter,
   Eye,
@@ -161,8 +166,10 @@ export const QuotationHistory: React.FC<QuotationHistoryProps> = ({
       month: 'short',
       year: 'numeric',
     });
-    const isLockedForStaff =
+    const isEditLockedForStaff =
       userRole !== 'admin' && ['sent', 'accepted', 'rejected'].includes(q.status);
+    const isStatusFinal = isStatusFinalForRole(q.status, userRole);
+    const allowedStatusOptions = getAllowedStatusOptions(q.status, userRole);
 
     return (
       <tr
@@ -218,26 +225,22 @@ export const QuotationHistory: React.FC<QuotationHistoryProps> = ({
           <div className="inline-block relative">
             <select
               value={q.status}
-              disabled={isLockedForStaff}
+              disabled={isStatusFinal}
               onChange={(e) => onUpdateStatus(q.id, e.target.value as QuotationStatus)}
               title={
-                isLockedForStaff
-                  ? 'Locked after sending; contact an admin to change status'
-                  : 'Change status'
+                isStatusFinal
+                  ? 'Final status; contact an admin to change status'
+                  : 'Change quotation status'
               }
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                isLockedForStaff ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
+                isStatusFinal ? 'cursor-not-allowed opacity-85' : 'cursor-pointer'
               } ${statusInfo.classes} focus:outline-none`}
             >
-              <option value="draft">Draft</option>
-              <option value="generated">Generated</option>
-              <option value="sent">Sent</option>
-              {(userRole === 'admin' || q.status === 'accepted') && (
-                <option value="accepted">Accepted</option>
-              )}
-              {(userRole === 'admin' || q.status === 'rejected') && (
-                <option value="rejected">Rejected</option>
-              )}
+              {allowedStatusOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {STATUS_LABELS[opt]}
+                </option>
+              ))}
             </select>
           </div>
         </td>
@@ -256,7 +259,7 @@ export const QuotationHistory: React.FC<QuotationHistoryProps> = ({
             <button
               onClick={() => onEditQuotation(q)}
               className="p-1.5 rounded-lg text-slate-400 hover:text-brand-900 hover:bg-stone-100 transition"
-              title={isLockedForStaff ? 'Inspect (Locked)' : 'Edit Quotation'}
+              title={isEditLockedForStaff ? 'Inspect (Content Locked)' : 'Edit Quotation'}
             >
               <Edit className="w-4 h-4" />
             </button>

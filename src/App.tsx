@@ -358,14 +358,22 @@ export const App: React.FC = () => {
   const handleUpdateQuotationStatus = (id: string, status: QuotationStatus) => {
     quotationService.updateStatus(id, status, profile.role, (errMsg) => {
       alert(errMsg);
-      supabaseService.fetchUserQuotations().then((rows) => {
+      const refreshPromise =
+        profile.role === 'admin'
+          ? supabaseService.fetchQuotations()
+          : supabaseService.fetchUserQuotations();
+      refreshPromise.then((rows) => {
         if (rows) {
           setQuotations(rows);
           storageService.set('QUOTATIONS', rows);
+          setActiveQuotation((prev) =>
+            prev ? rows.find((r) => r.id === prev.id) || prev : prev
+          );
         }
       });
     });
     setQuotations(quotationService.getQuotations());
+    setActiveQuotation((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
   };
 
   const handleDuplicateQuotation = (id: string) => {
@@ -499,6 +507,7 @@ export const App: React.FC = () => {
               <QuotationPreview
                 quotation={activeQuotation || quotations[0]}
                 settings={settings}
+                userRole={profile.role}
                 onBackToEdit={() => {
                   if (activeQuotation) {
                     setEditingQuotation(activeQuotation);
@@ -506,6 +515,7 @@ export const App: React.FC = () => {
                   setCurrentTab('create');
                 }}
                 onSaveQuotation={handleSaveQuotation}
+                onUpdateStatus={handleUpdateQuotationStatus}
                 onGoToHistory={() => setCurrentTab('history')}
               />
             )}

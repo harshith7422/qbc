@@ -348,6 +348,12 @@ export const supabaseService = {
     status: QuotationStatus
   ): Promise<{ ok: boolean; error?: string }> {
     if (!supabase) return { ok: false, error: 'Supabase not configured' };
+    if (!isUuid(id)) {
+      return {
+        ok: false,
+        error: 'Quotation is still syncing with the cloud. Please try again in a moment.',
+      };
+    }
     const { error } = await supabase.rpc('update_user_quotation_status', {
       p_quotation_id: id,
       p_status: status,
